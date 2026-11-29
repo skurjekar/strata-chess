@@ -1,0 +1,44 @@
+[21:07:00] start: 12 generations, 1200 self-play games/gen, 3000 nodes/move, 9 workers
+[21:09:44] gen 0 self-play: 1200 games, 61% decisive, avg 198 plies, 193086 positions (train set 193086)
+[21:10:00] gen 1: loss 0.6749 | vs gen 0: 95.6% (+73 =7 -0) | 3 min
+[21:10:00]   material P/N/B/R/Q = 4 / 5 / -2 / 1 / 104
+[21:11:40] gen 1 self-play: 1200 games, 68% decisive, avg 128 plies, 88924 positions (train set 282010)
+[21:12:04] gen 2: loss 0.6531 | vs gen 1: 81.9% (+62 =7 -11) | 5.06 min
+[21:12:04]   material P/N/B/R/Q = 12 / 17 / 7 / 15 / 105
+[21:13:47] gen 2 self-play: 1200 games, 84% decisive, avg 132 plies, 93686 positions (train set 375696)
+[21:14:19] gen 3: loss 0.6330 | vs gen 2: 83.1% (+63 =7 -10) | 7.32 min
+[21:14:19]   material P/N/B/R/Q = 16 / 25 / 17 / 25 / 105
+[21:16:04] gen 3 self-play: 1200 games, 85% decisive, avg 135 plies, 94566 positions (train set 277176)
+[21:16:31] gen 4: loss 0.5296 | vs gen 3: 85.6% (+64 =9 -7) | 9.51 min
+[21:16:31]   material P/N/B/R/Q = 29 / 79 / 64 / 70 / 153
+[21:18:21] gen 4 self-play: 1200 games, 79% decisive, avg 136 plies, 98728 positions (train set 286980)
+[21:18:48] gen 5: loss 0.5083 | vs gen 4: 65.0% (+45 =14 -21) | 11.79 min
+[21:18:48]   material P/N/B/R/Q = 29 / 91 / 81 / 80 / 208
+[21:20:25] gen 5 self-play: 1200 games, 75% decisive, avg 124 plies, 86338 positions (train set 279632)
+[21:20:52] gen 6: loss 0.4968 | vs gen 5: 57.5% (+38 =16 -26) | 13.86 min
+[21:20:52]   material P/N/B/R/Q = 32 / 93 / 93 / 97 / 204
+[21:22:24] gen 6 self-play: 1200 games, 78% decisive, avg 122 plies, 83722 positions (train set 268788)
+[21:22:49] gen 7: loss 0.4905 | vs gen 6: 45.0% (+28 =16 -36) | 15.81 min
+[21:22:49]   material P/N/B/R/Q = 36 / 94 / 97 / 95 / 196
+[21:24:24] gen 7 self-play: 1200 games, 78% decisive, avg 123 plies, 84636 positions (train set 254696)
+[21:24:48] gen 8: loss 0.4916 | vs gen 7: 36.9% (+18 =23 -39) | 17.79 min
+[21:24:48]   material P/N/B/R/Q = 44 / 88 / 91 / 96 / 177
+[21:26:20] gen 8 self-play: 1200 games, 81% decisive, avg 122 plies, 82842 positions (train set 251200)
+[21:26:43] gen 9: loss 0.4853 | vs gen 8: 43.8% (+28 =14 -38) | 19.72 min
+[21:26:43]   material P/N/B/R/Q = 45 / 84 / 90 / 83 / 178
+[21:28:12] gen 9 self-play: 1200 games, 75% decisive, avg 117 plies, 77846 positions (train set 245324)
+[21:28:35] gen 10: loss 0.4804 | vs gen 9: 47.5% (+25 =26 -29) | 21.59 min
+[21:28:35]   material P/N/B/R/Q = 43 / 83 / 92 / 80 / 174
+[21:30:04] gen 10 self-play: 1200 games, 77% decisive, avg 117 plies, 78174 positions (train set 238862)
+[21:30:27] gen 11: loss 0.4748 | vs gen 10: 49.4% (+30 =19 -31) | 23.44 min
+[21:30:27]   material P/N/B/R/Q = 37 / 83 / 89 / 78 / 166
+[21:31:51] gen 11 self-play: 1200 games, 73% decisive, avg 110 plies, 71858 positions (train set 227878)
+[21:32:13] gen 12: loss 0.4833 | vs gen 11: 36.3% (+20 =18 -42) | 25.21 min
+[21:32:13]   material P/N/B/R/Q = 41 / 85 / 84 / 73 / 153
+[21:32:13] done
+[21:37:42] phase 2: from gen 6, 36 features, self-play 6000 nodes, gate 55.00000000000001% at 3000 nodes, 9 workers
+[21:42:24] phase 2 attempt 1: 92130 positions, loss 0.4788 | candidate vs gen 6: 72.0% (+126 =36 -38) -> ACCEPTED as gen 13 | 29.91 min
+[21:47:09] phase 2 attempt 2: 184166 positions, loss 0.4665 | candidate vs gen 13: 62.5% (+106 =38 -56) -> ACCEPTED as gen 14 | 34.66 min
+[21:52:22] phase 2 attempt 3: 284858 positions, loss 0.4695 | candidate vs gen 14: 50.0% (+83 =34 -83) -> rejected | 39.87 min
+[21:57:41] phase 2 attempt 4: 386674 positions, loss 0.4770 | candidate vs gen 14: 45.5% (+76 =30 -94) -> rejected | 45.19 min
+[21:57:55] phase 2 stopped after 4 attempts (2 accepted)

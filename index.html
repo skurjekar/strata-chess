@@ -1,0 +1,2423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)} body{margin:0} [hidden]{display:none!important}</style>
+<title>STRATA</title>
+<link rel="icon" href="data:,">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="STRATA: chess on three stacked levels, with an AI that taught itself by self-play. Free and open source.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one-screen game. 3D stage on the left, control column on the right; stacks on phones.
+   Single committed look: a night-time geology lab. Basalt ground, sandstone accent. */
+:root {
+  --ground: #11161c;
+  --ground-2: #171e26;
+  --panel: #1a222b;
+  --line: #2b3641;
+  --bone: #ece5d6;
+  --muted: #8f9ba6;
+  --sand: #e0b26a;
+  --sand-deep: #9a7140;
+  --basalt: #5b7486;
+  --lime: #dfe4dd;
+  --ember: #ff7a5c;
+  --mint: #8fe0b8;
+  --sky: #7ab8ff;
+  --f-display: 'Syne', 'Avenir Next', 'Segoe UI', sans-serif;
+  --f-body: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--ground); color: var(--bone); font: 15px/1.5 var(--f-body); overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--sand); outline-offset: 2px; }
+
+.app { height: 100%; display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); }
+.top { display: flex; align-items: center; gap: 18px; padding-block: 12px; padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: max(18px, env(safe-area-inset-right, 0px)); border-bottom: 1px solid var(--line); background: var(--ground); }
+.mark { font: 800 26px/1 var(--f-display); letter-spacing: .14em; display: flex; align-items: baseline; gap: 2px; }
+.mark i { font-style: normal; display: inline-block; width: 9px; height: 22px; margin-left: 6px; background: linear-gradient(var(--lime) 0 33%, var(--sand) 33% 66%, var(--basalt) 66%); border-radius: 2px; align-self: center; }
+.tag { color: var(--muted); font-size: 13px; }
+.top nav { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; text-decoration: none; color: var(--bone); }
+.chip:hover { border-color: var(--sand); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 372px; min-height: 0; }
+.board-wrap { position: relative; min-height: 0; background: radial-gradient(120% 90% at 50% 35%, #233140 0%, var(--ground-2) 45%, var(--ground) 100%); }
+#view { position: absolute; inset: 0; }
+#view canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+
+.overlay-top { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+.overlay-top > * { pointer-events: auto; }
+.seg { display: inline-flex; background: rgba(17, 22, 28, .82); border: 1px solid var(--line); border-radius: 10px; padding: 3px; backdrop-filter: blur(6px); }
+.seg button { background: none; border: 0; border-radius: 7px; padding: 5px 11px; font: 600 12px/1.2 var(--f-mono); color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--bone); color: var(--ground); }
+.seg .lbl { padding: 5px 8px 5px 10px; font: 600 11px/1.2 var(--f-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; align-self: center; }
+#hover { font: 12px/1.2 var(--f-mono); color: var(--muted); margin-left: auto; text-shadow: 0 1px 2px #000; }
+.status { position: absolute; left: 14px; bottom: 14px; right: 60px; font: 500 14px/1.4 var(--f-body); color: var(--bone); text-shadow: 0 1px 3px #000; display: flex; align-items: center; gap: 10px; }
+#thinking { width: 10px; height: 10px; border-radius: 50%; background: var(--sand); animation: pulse 1s infinite ease-in-out; flex: none; }
+@keyframes pulse { 50% { opacity: .25; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { #thinking { animation: none; } }
+.evalbar { position: absolute; right: 16px; top: 64px; bottom: 16px; width: 12px; border-radius: 6px; background: #0b0e12; border: 1px solid var(--line); overflow: hidden; }
+#evalfill { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: var(--bone); transition: height .5s ease; }
+#evaltxt { position: absolute; right: 34px; bottom: 16px; font: 600 11px/1 var(--f-mono); color: var(--muted); }
+
+#promo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: 8px; background: var(--panel); border: 1px solid var(--line); padding: 10px; border-radius: 14px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.promo-btn { width: 56px; height: 56px; font-size: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--ground-2); }
+.promo-btn.wht { color: var(--bone); } .promo-btn.blk { color: #050607; text-shadow: 0 0 1px var(--bone), 0 0 2px var(--bone); }
+
+#result { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px 26px; text-align: center; min-width: 240px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+#result-head { font: 800 30px/1.1 var(--f-display); letter-spacing: .02em; margin: 0 0 4px; }
+#result-sub { color: var(--muted); margin: 0 0 16px; text-transform: capitalize; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--ground-2); border-radius: 10px; padding: 8px 14px; font-weight: 600; font-size: 14px; }
+.btn:hover:not(:disabled) { border-color: var(--sand); }
+.btn.primary { background: var(--sand); color: #1b1408; border-color: var(--sand); }
+.btn.primary:hover { background: #ecc27f; }
+
+.panel { min-width: 0; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding-block: 16px; padding-left: 18px; padding-right: max(18px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+.panel h2 { font: 700 11px/1 var(--f-mono); text-transform: uppercase; letter-spacing: .14em; color: var(--muted); margin: 0 0 10px; }
+.opp { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: end; }
+#opp-name { font: 700 20px/1.15 var(--f-display); }
+.elo { text-align: right; }
+#opp-elo { font: 600 26px/1 var(--f-mono); color: var(--sand); font-variant-numeric: tabular-nums; }
+.elo small { display: block; font: 600 10px/1.4 var(--f-mono); color: var(--muted); letter-spacing: .1em; }
+#opp-desc { grid-column: 1 / -1; color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+#opp-box.off { opacity: .45; }
+#levels { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 12px; }
+.lvl { border: 1px solid var(--line); background: var(--ground-2); border-radius: 8px; padding: 6px 2px 5px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.lvl[aria-pressed="true"] { border-color: var(--sand); background: #2a2417; }
+.lvl-g { font: 600 10px/1 var(--f-mono); color: var(--muted); }
+.lvl-e { font: 600 13px/1.2 var(--f-mono); font-variant-numeric: tabular-nums; }
+
+#flat { display: flex; flex-direction: column; gap: 10px; }
+.flat-level { display: grid; grid-template-columns: 34px 1fr; gap: 8px; align-items: center; transition: opacity .2s; }
+.flat-level.dim { opacity: .35; }
+.flat-label { writing-mode: vertical-rl; transform: rotate(180deg); border: 0; border-radius: 6px; padding: 8px 0; font: 700 12px/1 var(--f-display); letter-spacing: .16em; text-transform: uppercase; height: 100%; }
+.lv0 .flat-label { background: var(--basalt); color: #0d1418; }
+.lv1 .flat-label { background: var(--sand); color: #1b1408; }
+.lv2 .flat-label { background: var(--lime); color: #161a17; }
+.flat-grid { display: grid; grid-template-columns: repeat(6, 1fr); border-radius: 6px; overflow: hidden; }
+.cell { aspect-ratio: 1; border: 0; padding: 0; font-size: clamp(16px, 4.6vw, 24px); line-height: 1; display: grid; place-items: center; position: relative; }
+.lv0 .cell.l { background: #5b7486; } .lv0 .cell.d { background: #34495a; }
+.lv1 .cell.l { background: #d2a868; } .lv1 .cell.d { background: #9a7140; }
+.lv2 .cell.l { background: #dfe4dd; } .lv2 .cell.d { background: #a3aea7; }
+.cell.wht { color: #fbf6ea; text-shadow: 0 0 1px #000, 0 1px 1px #000, 0 0 3px rgba(0,0,0,.6); }
+.cell.blk { color: #11151a; text-shadow: 0 0 1px rgba(255,255,255,.55); }
+.cell.last { box-shadow: inset 0 0 0 100px rgba(255, 200, 97, .35); }
+.cell.sel { box-shadow: inset 0 0 0 3px #ffd27a; }
+.cell.tgt::after { content: ""; width: 26%; height: 26%; border-radius: 50%; background: var(--mint); position: absolute; box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
+.cell.cap { box-shadow: inset 0 0 0 3px var(--ember); }
+.cell.chk { box-shadow: inset 0 0 0 100px rgba(255, 59, 48, .55); }
+.cell.hint { box-shadow: inset 0 0 0 3px var(--sky); }
+
+#moves { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; font: 12px/1.7 var(--f-mono); font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 10px; }
+#moves li { display: grid; grid-template-columns: 34px 1fr 1fr; padding: 0 10px; }
+#moves li:nth-child(odd) { background: rgba(255,255,255,.03); }
+#moves .n { color: var(--muted); }
+#moves:empty::before { content: "Moves appear here. White starts."; display: block; padding: 8px 10px; color: var(--muted); font-family: var(--f-body); }
+.foot { color: var(--muted); font-size: 12px; margin-top: auto; }
+.foot a { color: var(--sand); }
+
+.sheet { position: fixed; inset: 0; background: rgba(5, 7, 9, .72); display: grid; place-items: center; padding-block: 20px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); z-index: 20; }
+.sheet-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; max-width: 720px; width: 100%; max-height: 100%; overflow-y: auto; padding: 26px 28px; position: relative; }
+.sheet-card h3 { font: 800 28px/1.1 var(--f-display); margin: 0 0 6px; text-wrap: balance; }
+.sheet-card h4 { font: 700 13px/1 var(--f-mono); text-transform: uppercase; letter-spacing: .12em; color: var(--sand); margin: 22px 0 8px; }
+.sheet-card p, .sheet-card li { color: #cfc8ba; max-width: 64ch; }
+.sheet-card .x { position: absolute; top: 14px; right: 14px; border: 1px solid var(--line); background: none; border-radius: 8px; width: 34px; height: 34px; font-size: 18px; }
+.pieces { display: grid; grid-template-columns: 42px 1fr; gap: 10px 12px; align-items: start; }
+.pieces .g { font-size: 30px; line-height: 1; text-align: center; color: var(--bone); }
+.pieces b { color: var(--bone); }
+.setup { font: 13px/1.6 var(--f-mono); background: var(--ground); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; white-space: pre; color: var(--bone); }
+#curve svg { width: 100%; height: auto; display: block; }
+#curve .grid { stroke: var(--line); stroke-width: 1; }
+#curve .ax { fill: var(--muted); font: 11px var(--f-mono); }
+#curve .line { fill: none; stroke: var(--sand); stroke-width: 2.5; stroke-linejoin: round; }
+#curve .area { fill: rgba(224, 178, 106, .14); }
+#curve .dot { fill: var(--ground); stroke: var(--sand); stroke-width: 2; }
+#curve .faded { stroke: var(--muted); opacity: .55; }
+#curve .dashed { stroke-dasharray: 4 4; stroke-width: 2; }
+#curve .top { fill: var(--sand); }
+#curve .lbl { fill: var(--bone); font: 600 13px var(--f-mono); }
+table.gens { border-collapse: collapse; width: 100%; font: 12px/1.5 var(--f-mono); font-variant-numeric: tabular-nums; }
+table.gens th, table.gens td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+table.gens th { color: var(--muted); font-weight: 600; }
+.tw { overflow-x: auto; }
+
+.film-only { display: none; }
+body.film .top, body.film .panel, body.film .overlay-top, body.film .status, body.film .evalbar, body.film #evaltxt { display: none; }
+body.film .app { grid-template-rows: 1fr; }
+body.film .stage { grid-template-columns: 1fr; }
+body.film .film-only { display: block; position: absolute; pointer-events: none; }
+body.film .board-wrap::before, body.film .board-wrap::after { content: ""; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
+body.film .board-wrap::before { top: 0; height: 300px; background: linear-gradient(rgba(17,22,28,.92), rgba(17,22,28,0)); }
+body.film .board-wrap::after { bottom: 0; height: 140px; background: linear-gradient(rgba(17,22,28,0), rgba(17,22,28,.85)); }
+body.film .film-only { z-index: 2; }
+#film-head { left: 44px; top: 40px; }
+#film-head .mark { font-size: 44px; }
+#film-cap { font: 600 22px/1.35 var(--f-body); color: var(--bone); margin-top: 12px; max-width: 30ch; }
+#film-sub { font: 500 17px/1.4 var(--f-mono); color: var(--sand); margin-top: 8px; }
+#film-move { right: 44px; bottom: 40px; font: 600 30px/1 var(--f-mono); color: var(--bone); text-shadow: 0 2px 8px #000; }
+#film-url { left: 44px; bottom: 44px; font: 500 16px/1 var(--f-mono); color: var(--muted); }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  .app { height: auto; }
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .panel > section { min-width: 0; }
+  .board-wrap { height: 62vh; min-height: 360px; }
+  .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .tag { display: none; }
+  .evalbar, #evaltxt { display: none; }
+  .status { right: 14px; }
+  .flat-grid { max-width: 420px; }
+}
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="mark">STRATA<i aria-hidden="true"></i></div>
+    <div class="tag">Chess on three levels · the AI taught itself</div>
+    <nav>
+      <button class="chip" data-open="rules">How to play</button>
+      <button class="chip" data-open="learn">How the AI learned</button>
+      <a class="chip" href="https://github.com/skurjekar/strata-chess" target="_blank" rel="noopener">Source code</a>
+    </nav>
+  </header>
+
+  <main class="stage">
+    <section class="board-wrap" aria-label="3D board">
+      <div id="view"></div>
+      <div class="overlay-top">
+        <div class="seg" role="group" aria-label="Show levels">
+          <span class="lbl">Show</span>
+          <button class="focus-btn" data-f="-1" aria-pressed="true">All</button>
+          <button class="focus-btn" data-f="2" aria-pressed="false">High</button>
+          <button class="focus-btn" data-f="1" aria-pressed="false">Mid</button>
+          <button class="focus-btn" data-f="0" aria-pressed="false">Low</button>
+        </div>
+        <div class="seg"><button id="reset-cam">Reset view</button></div>
+        <span id="hover"></span>
+      </div>
+      <div class="evalbar" title="Engine evaluation (White's share)"><div id="evalfill"></div></div>
+      <span id="evaltxt">+0.0</span>
+      <div class="status"><span id="thinking" hidden></span><span id="status">Your move.</span></div>
+      <div class="film-only" id="film-head"><div class="mark">STRATA<i aria-hidden="true"></i></div><div id="film-cap"></div><div id="film-sub"></div></div>
+      <div class="film-only" id="film-move"></div>
+      <div class="film-only" id="film-url">open source · free to play</div>
+      <div id="promo" hidden></div>
+      <div id="result" hidden>
+        <p id="result-head">Draw</p>
+        <p id="result-sub"></p>
+        <div class="row" style="justify-content:center"><button class="btn primary" id="again">Play again</button><button class="btn" id="result-close">Look at board</button></div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <section>
+        <h2>Opponent</h2>
+        <div class="seg" role="group" aria-label="Game mode" style="margin-bottom:12px">
+          <button id="mode-ai" aria-pressed="true">vs AI</button>
+          <button id="mode-human" aria-pressed="false">2 players</button>
+          <button id="mode-watch" aria-pressed="false">Watch AI vs AI</button>
+        </div>
+        <div id="opp-box">
+          <div class="opp">
+            <div id="opp-name">Generation</div>
+            <div class="elo"><div id="opp-elo">0</div><small>ELO</small></div>
+            <p id="opp-desc"></p>
+          </div>
+          <div id="levels" role="group" aria-label="AI generation"></div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn primary" id="new-w">New game as White</button>
+          <button class="btn" id="new-b">as Black</button>
+          <button class="btn" id="undo">Undo</button>
+          <button class="btn" id="hint">Hint</button>
+        </div>
+      </section>
+      <section>
+        <h2>Levels, seen from above</h2>
+        <div id="flat"></div>
+      </section>
+      <section>
+        <h2>Moves</h2>
+        <ol id="moves"></ol>
+      </section>
+      <p class="foot">Drag to orbit, scroll or pinch to zoom. Click a piece, then a glowing square. Keys 1/2/3 isolate a level, 0 shows all.</p>
+    </aside>
+  </main>
+</div>
+
+<div class="sheet" id="rules" hidden>
+  <div class="sheet-card" role="dialog" aria-labelledby="rules-h">
+    <button class="x" data-close aria-label="Close">×</button>
+    <h3 id="rules-h">How to play STRATA</h3>
+    <p>Chess rules, with one extra dimension. The board is three 6×6 levels stacked on top of each other: <b>Low</b>, <b>Mid</b> and <b>High</b>. A square is named by file, rank and level, so <code>c3H</code> is file c, rank 3, on the High level. Checkmate the enemy king to win.</p>
+    <h4>Starting position (White; Black mirrors it on ranks 5–6)</h4>
+    <div class="setup">High   rank 1:  .  B  .  .  B  .      rank 2:  .  .  P  P  .  .
+Mid    rank 1:  R  N  Q  K  N  R      rank 2:  P  P  P  P  P  P
+Low    rank 1:  .  B  .  .  B  .      rank 2:  .  .  P  P  .  .</div>
+    <h4>How pieces move</h4>
+    <div class="pieces">
+      <span class="g">♜</span><div><b>Rook</b> slides any distance along the 6 straight lines: left, right, forward, back, up a level, down a level.</div>
+      <span class="g">♝</span><div><b>Bishop</b> slides along the 12 diagonals that change exactly two coordinates: diagonals on a level, plus diagonals that climb or drop a level. Like in chess, each bishop stays on one colour.</div>
+      <span class="g">♛</span><div><b>Queen</b> slides in all 26 directions, including the 8 "corner" diagonals that change file, rank and level at once.</div>
+      <span class="g">♚</span><div><b>King</b> steps one square in any of the 26 directions.</div>
+      <span class="g">♞</span><div><b>Knight</b> leaps 2 along one axis and 1 along another, 24 possible jumps. It is the best piece for hopping between levels.</div>
+      <span class="g">♟</span><div><b>Pawn</b> steps one rank forward on its own level and has no double step. It captures one rank forward and one file sideways, <i>or</i> one rank forward and one level up or down. A pawn on the last rank of any level promotes.</div>
+    </div>
+    <h4>Other rules</h4>
+    <ul>
+      <li>No castling and no en passant.</li>
+      <li>Stalemate, threefold repetition, 50 moves without a capture or pawn move, and bare kings are draws.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="sheet" id="learn" hidden>
+  <div class="sheet-card" role="dialog" aria-labelledby="learn-h">
+    <button class="x" data-close aria-label="Close">×</button>
+    <h3 id="learn-h">From newborn to grandmaster of its own game</h3>
+    <p>Nobody has played STRATA before, so there is no opening theory, no human games and no piece values to copy. Generation 0 knows the rules and nothing else: its evaluation is zero everywhere, so it only spots checkmates.</p>
+    <div id="curve"></div>
+    <p style="font-size:13px;color:var(--muted)">Gold line: each generation that beat its parent. Grey dots: generations that came out weaker and were not kept. Dashed: the best generation given 1,000,000 positions per move.</p>
+    <h4>How it learned</h4>
+    <ol>
+      <li>The current generation plays 1,200 games against itself.</li>
+      <li>Every quiet position from those games is saved together with the final result.</li>
+      <li>A logistic regression fits the evaluation weights so the engine's score predicts who went on to win. That is how it discovers piece values, king safety and pawn structure for itself.</li>
+      <li>The new weights become the next generation. Repeat.</li>
+    </ol>
+    <p>Phase 1 (generations 1–12) used 32 evaluation features and peaked at generation 6, after which new generations stopped improving. Phase 2 started again from generation 6 with four more features (king exposure, undefended pieces on each side, pawn threats), deeper self-play, and a gate: a new generation was only kept if it beat the current best in a 200-game match. Generations 13 and 14 passed the gate.</p>
+    <h4>How Elo was measured</h4>
+    <p>Every generation played paired matches (each opening twice, colours swapped) against earlier generations at the same thinking budget. Ratings come from a maximum-likelihood fit of all games, with Generation 0 pinned at 0. These ratings are relative to the newborn engine; no human rating pool exists for a brand-new game.</p>
+    <div class="tw"><table class="gens"><thead><tr><th>Player</th><th>Training</th><th>Elo</th><th>±</th><th>Learned weights for P / N / B / R / Q</th></tr></thead><tbody><tr><td>Gen 0</td><td>0 min</td><td>0</td><td>48</td><td>0 / 0 / 0 / 0 / 0</td></tr><tr><td>Gen 1</td><td>3 min</td><td>480</td><td>23</td><td>4 / 5 / -2 / 1 / 104</td></tr><tr><td>Gen 2</td><td>5 min</td><td>684</td><td>18</td><td>12 / 17 / 7 / 15 / 105</td></tr><tr><td>Gen 3</td><td>7 min</td><td>821</td><td>17</td><td>16 / 25 / 17 / 25 / 105</td></tr><tr><td>Gen 4</td><td>10 min</td><td>1012</td><td>16</td><td>29 / 79 / 64 / 70 / 153</td></tr><tr><td>Gen 5</td><td>12 min</td><td>1173</td><td>16</td><td>29 / 91 / 81 / 80 / 208</td></tr><tr><td>Gen 6</td><td>14 min</td><td>1228</td><td>12</td><td>32 / 93 / 93 / 97 / 204</td></tr><tr><td>Gen 7 (not kept)</td><td>16 min</td><td>1224</td><td>14</td><td>36 / 94 / 97 / 95 / 196</td></tr><tr><td>Gen 8 (not kept)</td><td>18 min</td><td>1199</td><td>13</td><td>44 / 88 / 91 / 96 / 177</td></tr><tr><td>Gen 9 (not kept)</td><td>20 min</td><td>1160</td><td>14</td><td>45 / 84 / 90 / 83 / 178</td></tr><tr><td>Gen 10 (not kept)</td><td>22 min</td><td>1168</td><td>13</td><td>43 / 83 / 92 / 80 / 174</td></tr><tr><td>Gen 11 (not kept)</td><td>23 min</td><td>1157</td><td>15</td><td>37 / 83 / 89 / 78 / 166</td></tr><tr><td>Gen 12 (not kept)</td><td>25 min</td><td>1119</td><td>16</td><td>41 / 85 / 84 / 73 / 153</td></tr><tr><td>Gen 13</td><td>30 min</td><td>1396</td><td>15</td><td>46 / 104 / 96 / 109 / 214</td></tr><tr><td>Gen 14</td><td>35 min</td><td>1490</td><td>21</td><td>43 / 102 / 98 / 106 / 259</td></tr><tr><td>Gen 14 at 30,000 positions</td><td>35 min</td><td>2100</td><td>61</td><td>43 / 102 / 98 / 106 / 259</td></tr><tr><td>Gen 14 at 300,000 positions</td><td>35 min</td><td>2573</td><td>55</td><td>43 / 102 / 98 / 106 / 259</td></tr><tr><td>Gen 14 at 1,000,000 positions</td><td>35 min</td><td>2915</td><td>76</td><td>43 / 102 / 98 / 106 / 259</td></tr></tbody></table></div>
+  </div>
+</div>
+
+<script type="text/plain" id="worker-src">// STRATA — three-level chess. Rules + AI engine.
+// Pure ES module: runs in the browser (Web Worker) and in Node (training).
+// MIT License.
+
+// ---------------------------------------------------------------------------
+// Board geometry: 6 files (a-f) x 6 ranks (1-6) x 3 levels (L, M, H).
+// Stored in a padded 10 x 10 x 7 mailbox so knight leaps never fall off.
+// ---------------------------------------------------------------------------
+const FILES = 6, RANKS = 6, LEVELS = 3;
+const NSQ = 700;
+const EMPTY = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
+const BLACK = 8, OFF = 16;
+const LEVEL_NAMES = ['L', 'M', 'H'];
+const PIECE_LETTERS = ['', 'P', 'N', 'B', 'R', 'Q', 'K'];
+
+const sq = (x, y, z) => (x + 2) + (y + 2) * 10 + (z + 2) * 100;
+const SX = new Int8Array(NSQ).fill(-1);
+const SY = new Int8Array(NSQ).fill(-1);
+const SZ = new Int8Array(NSQ).fill(-1);
+const sqList = [];
+for (let z = 0; z < LEVELS; z++)
+  for (let y = 0; y < RANKS; y++)
+    for (let x = 0; x < FILES; x++) {
+      const s = sq(x, y, z);
+      SX[s] = x; SY[s] = y; SZ[s] = z;
+      sqList.push(s);
+    }
+const SQUARES = Int16Array.from(sqList);
+const CEN = new Int8Array(NSQ);
+for (const s of SQUARES) CEN[s] = Math.min(SX[s], 5 - SX[s]) + Math.min(SY[s], 5 - SY[s]);
+
+const sqName = (s) => 'abcdef'[SX[s]] + (SY[s] + 1) + LEVEL_NAMES[SZ[s]];
+function parseSq(name) {
+  const x = 'abcdef'.indexOf(name[0]), y = +name[1] - 1, z = LEVEL_NAMES.indexOf(name[2]);
+  return sq(x, y, z);
+}
+
+const o = (dx, dy, dz) => dx + dy * 10 + dz * 100;
+const ROOK_DIRS = [], BISHOP_DIRS = [], TRI_DIRS = [], ALL_DIRS = [], KNIGHT_JUMPS = [];
+for (let dz = -1; dz <= 1; dz++)
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const n = (dx !== 0) + (dy !== 0) + (dz !== 0);
+      if (!n) continue;
+      ALL_DIRS.push(o(dx, dy, dz));
+      (n === 1 ? ROOK_DIRS : n === 2 ? BISHOP_DIRS : TRI_DIRS).push(o(dx, dy, dz));
+    }
+for (let dz = -2; dz <= 2; dz++)
+  for (let dy = -2; dy <= 2; dy++)
+    for (let dx = -2; dx <= 2; dx++) {
+      const a = [Math.abs(dx), Math.abs(dy), Math.abs(dz)].sort().join('');
+      if (a === '012') KNIGHT_JUMPS.push(o(dx, dy, dz));
+    }
+const SLIDE_DIRS = [];
+SLIDE_DIRS[BISHOP] = BISHOP_DIRS; SLIDE_DIRS[ROOK] = ROOK_DIRS; SLIDE_DIRS[QUEEN] = ALL_DIRS;
+
+// Move encoding: from | to << 10 | promo << 20
+const mFrom = (m) => m & 1023;
+const mTo = (m) => (m >> 10) & 1023;
+const mPromo = (m) => (m >> 20) & 7;
+const mk = (f, t, p) => f | (t << 10) | (p << 20);
+
+// ---------------------------------------------------------------------------
+// Zobrist hashing (deterministic PRNG so hashes match across workers)
+// ---------------------------------------------------------------------------
+let seed = 0x9e3779b9 | 0;
+function rnd32() { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; }
+const ZLO = new Int32Array(16 * NSQ), ZHI = new Int32Array(16 * NSQ);
+for (let i = 0; i < ZLO.length; i++) { ZLO[i] = rnd32(); ZHI[i] = rnd32(); }
+const ZSIDE_LO = rnd32(), ZSIDE_HI = rnd32();
+
+// ---------------------------------------------------------------------------
+// Starting position. White on ranks 1-2, Black mirrored on ranks 5-6.
+//   High:  . B . . B .   /  . . P P . .
+//   Mid:   R N Q K N R   /  P P P P P P
+//   Low:   . B . . B .   /  . . P P . .
+// ---------------------------------------------------------------------------
+const START = {
+  0: { back: [0, BISHOP, 0, 0, BISHOP, 0], pawns: [0, 0, 1, 1, 0, 0] },
+  1: { back: [ROOK, KNIGHT, QUEEN, KING, KNIGHT, ROOK], pawns: [1, 1, 1, 1, 1, 1] },
+  2: { back: [0, BISHOP, 0, 0, BISHOP, 0], pawns: [0, 0, 1, 1, 0, 0] },
+};
+
+const MAXPLY = 2048;
+
+class Position {
+  constructor() {
+    this.board = new Int8Array(NSQ).fill(OFF);
+    for (const s of SQUARES) this.board[s] = EMPTY;
+    this.side = 0;
+    this.king = [0, 0];
+    this.cnt = new Int8Array(16);
+    this.hlo = 0; this.hhi = 0;
+    this.half = 0;
+    this.ply = 0;
+    this.histLo = new Int32Array(MAXPLY);
+    this.histHi = new Int32Array(MAXPLY);
+    this.capStack = new Int8Array(MAXPLY);
+    this.halfStack = new Int16Array(MAXPLY);
+    this.moveStack = new Int32Array(MAXPLY);
+  }
+
+  static initial() {
+    const p = new Position();
+    for (let z = 0; z < 3; z++)
+      for (let x = 0; x < 6; x++) {
+        const b = START[z].back[x];
+        if (b) { p.put(sq(x, 0, z), b); p.put(sq(x, 5, z), b | BLACK); }
+        if (START[z].pawns[x]) { p.put(sq(x, 1, z), PAWN); p.put(sq(x, 4, z), PAWN | BLACK); }
+      }
+    return p;
+  }
+
+  put(s, pc) {
+    this.board[s] = pc;
+    this.cnt[pc]++;
+    this.hlo ^= ZLO[pc * NSQ + s]; this.hhi ^= ZHI[pc * NSQ + s];
+    if ((pc & 7) === KING) this.king[(pc >> 3) & 1] = s;
+  }
+
+  clone() {
+    const p = new Position();
+    p.board.set(this.board); p.side = this.side; p.king = this.king.slice();
+    p.cnt.set(this.cnt); p.hlo = this.hlo; p.hhi = this.hhi; p.half = this.half; p.ply = this.ply;
+    p.histLo.set(this.histLo); p.histHi.set(this.histHi); p.capStack.set(this.capStack);
+    p.halfStack.set(this.halfStack); p.moveStack.set(this.moveStack);
+    return p;
+  }
+
+  make(m) {
+    const b = this.board, from = m & 1023, to = (m >> 10) & 1023, promo = (m >> 20) & 7;
+    const pc = b[from], cap = b[to], ply = this.ply;
+    this.histLo[ply] = this.hlo; this.histHi[ply] = this.hhi;
+    this.capStack[ply] = cap; this.halfStack[ply] = this.half; this.moveStack[ply] = m;
+    let lo = this.hlo ^ ZLO[pc * NSQ + from] ^ ZSIDE_LO, hi = this.hhi ^ ZHI[pc * NSQ + from] ^ ZSIDE_HI;
+    if (cap) { lo ^= ZLO[cap * NSQ + to]; hi ^= ZHI[cap * NSQ + to]; this.cnt[cap]--; }
+    let np = pc;
+    if (promo) { np = promo | (pc & BLACK); this.cnt[pc]--; this.cnt[np]++; }
+    lo ^= ZLO[np * NSQ + to]; hi ^= ZHI[np * NSQ + to];
+    b[to] = np; b[from] = EMPTY;
+    if ((pc & 7) === KING) this.king[this.side] = to;
+    this.half = (cap || (pc & 7) === PAWN) ? 0 : this.half + 1;
+    this.hlo = lo; this.hhi = hi;
+    this.side ^= 1; this.ply = ply + 1;
+  }
+
+  unmake() {
+    const ply = --this.ply;
+    const m = this.moveStack[ply], b = this.board;
+    const from = m & 1023, to = (m >> 10) & 1023, promo = (m >> 20) & 7;
+    this.side ^= 1;
+    let pc = b[to];
+    if (promo) { this.cnt[pc]--; pc = PAWN | (pc & BLACK); this.cnt[pc]++; }
+    const cap = this.capStack[ply];
+    b[from] = pc; b[to] = cap;
+    if (cap) this.cnt[cap]++;
+    if ((pc & 7) === KING) this.king[this.side] = from;
+    this.half = this.halfStack[ply];
+    this.hlo = this.histLo[ply]; this.hhi = this.histHi[ply];
+  }
+
+  makeNull() {
+    const ply = this.ply;
+    this.histLo[ply] = this.hlo; this.histHi[ply] = this.hhi;
+    this.halfStack[ply] = this.half; this.moveStack[ply] = 0; this.capStack[ply] = 0;
+    this.hlo ^= ZSIDE_LO; this.hhi ^= ZSIDE_HI; this.side ^= 1; this.ply++; this.half = 0;
+  }
+  unmakeNull() {
+    const ply = --this.ply;
+    this.side ^= 1; this.half = this.halfStack[ply];
+    this.hlo = this.histLo[ply]; this.hhi = this.histHi[ply];
+  }
+
+  // Is square s attacked by side `by`?
+  attacked(s, by) {
+    const b = this.board, bb = by << 3;
+    if (by === 0) {
+      if (b[s - 11] === PAWN || b[s - 9] === PAWN || b[s - 110] === PAWN || b[s + 90] === PAWN) return true;
+    } else {
+      const bp = PAWN | BLACK;
+      if (b[s + 11] === bp || b[s + 9] === bp || b[s + 110] === bp || b[s - 90] === bp) return true;
+    }
+    const kn = KNIGHT | bb, kg = KING | bb, rk = ROOK | bb, bs = BISHOP | bb, qn = QUEEN | bb;
+    for (let i = 0; i < 24; i++) if (b[s + KNIGHT_JUMPS[i]] === kn) return true;
+    for (let i = 0; i < 26; i++) if (b[s + ALL_DIRS[i]] === kg) return true;
+    for (let i = 0; i < 6; i++) {
+      const d = ROOK_DIRS[i]; let t = s + d;
+      while (b[t] === EMPTY) t += d;
+      if (b[t] === rk || b[t] === qn) return true;
+    }
+    for (let i = 0; i < 12; i++) {
+      const d = BISHOP_DIRS[i]; let t = s + d;
+      while (b[t] === EMPTY) t += d;
+      if (b[t] === bs || b[t] === qn) return true;
+    }
+    for (let i = 0; i < 8; i++) {
+      const d = TRI_DIRS[i]; let t = s + d;
+      while (b[t] === EMPTY) t += d;
+      if (b[t] === qn) return true;
+    }
+    return false;
+  }
+
+  inCheck() { return this.attacked(this.king[this.side], this.side ^ 1); }
+  // After make(): did the mover leave their own king in check?
+  illegal() { return this.attacked(this.king[this.side ^ 1], this.side); }
+
+  // Pseudo-legal move generation into buf starting at n. Returns new length.
+  gen(buf, n, capsOnly) {
+    const b = this.board, side = this.side;
+    for (let i = 0; i < 108; i++) {
+      const s = SQUARES[i], p = b[s];
+      if (p === EMPTY || ((p >> 3) & 1) !== side) continue;
+      const t = p & 7;
+      if (t === PAWN) {
+        const fwd = side ? -10 : 10, last = side ? 0 : 5;
+        let to = s + fwd;
+        if (b[to] === EMPTY && (!capsOnly || SY[to] === last)) n = this.addPawn(buf, n, s, to, last, capsOnly);
+        for (let k = 0; k < 4; k++) {
+          to = s + fwd + (k === 0 ? 1 : k === 1 ? -1 : k === 2 ? 100 : -100);
+          const q = b[to];
+          if (q !== EMPTY && q !== OFF && ((q >> 3) & 1) !== side) n = this.addPawn(buf, n, s, to, last, capsOnly);
+        }
+      } else if (t === KNIGHT || t === KING) {
+        const J = t === KNIGHT ? KNIGHT_JUMPS : ALL_DIRS;
+        for (let k = 0; k < J.length; k++) {
+          const to = s + J[k], q = b[to];
+          if (q === OFF) continue;
+          if (q === EMPTY) { if (!capsOnly) buf[n++] = mk(s, to, 0); }
+          else if (((q >> 3) & 1) !== side) buf[n++] = mk(s, to, 0);
+        }
+      } else {
+        const D = SLIDE_DIRS[t];
+        for (let k = 0; k < D.length; k++) {
+          const d = D[k]; let to = s + d;
+          while (b[to] === EMPTY) { if (!capsOnly) buf[n++] = mk(s, to, 0); to += d; }
+          const q = b[to];
+          if (q !== OFF && ((q >> 3) & 1) !== side) buf[n++] = mk(s, to, 0);
+        }
+      }
+    }
+    return n;
+  }
+
+  addPawn(buf, n, s, to, last, capsOnly) {
+    if (SY[to] === last) {
+      buf[n++] = mk(s, to, QUEEN);
+      if (!capsOnly) { buf[n++] = mk(s, to, KNIGHT); buf[n++] = mk(s, to, ROOK); buf[n++] = mk(s, to, BISHOP); }
+    } else buf[n++] = mk(s, to, 0);
+    return n;
+  }
+
+  legalMoves() {
+    const buf = new Int32Array(512), n = this.gen(buf, 0, false), out = [];
+    for (let i = 0; i < n; i++) {
+      this.make(buf[i]);
+      if (!this.illegal()) out.push(buf[i]);
+      this.unmake();
+    }
+    return out;
+  }
+
+  repetitions() {
+    let c = 0;
+    for (let p = this.ply - 2; p >= 0 && p >= this.ply - this.half; p -= 2)
+      if (this.histLo[p] === this.hlo && this.histHi[p] === this.hhi) c++;
+    return c;
+  }
+
+  insufficient() {
+    const c = this.cnt;
+    if (c[PAWN] || c[PAWN | BLACK] || c[ROOK] || c[ROOK | BLACK] || c[QUEEN] || c[QUEEN | BLACK]) return false;
+    return c[KNIGHT] + c[BISHOP] + c[KNIGHT | BLACK] + c[BISHOP | BLACK] <= 1;
+  }
+
+  // Game status: null if ongoing, else { result: '1-0'|'0-1'|'1/2-1/2', reason }
+  status() {
+    const moves = this.legalMoves();
+    if (moves.length === 0) {
+      if (this.inCheck()) return { result: this.side ? '1-0' : '0-1', reason: 'checkmate' };
+      return { result: '1/2-1/2', reason: 'stalemate' };
+    }
+    if (this.repetitions() >= 2) return { result: '1/2-1/2', reason: 'threefold repetition' };
+    if (this.half >= 100) return { result: '1/2-1/2', reason: '50-move rule' };
+    if (this.insufficient()) return { result: '1/2-1/2', reason: 'insufficient material' };
+    return null;
+  }
+
+  moveName(m) {
+    const f = mFrom(m), t = mTo(m), p = this.board[f] & 7, cap = this.board[t] !== EMPTY;
+    let s = (p === PAWN ? '' : PIECE_LETTERS[p]) + sqName(f) + (cap ? 'x' : '-') + sqName(t);
+    if (mPromo(m)) s += '=' + PIECE_LETTERS[mPromo(m)];
+    return s;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Evaluation: a linear function of 32 hand-picked *features*.
+// The weights are NOT hand-set: they start at zero and are learned by self-play
+// (see train/). The engine knows the rules and nothing else at generation 0.
+// ---------------------------------------------------------------------------
+const FEATURES = [
+  'mat_pawn', 'mat_knight', 'mat_bishop', 'mat_rook', 'mat_queen',
+  'center_pawn', 'center_knight', 'center_bishop', 'center_rook', 'center_queen', 'center_king_mg', 'center_king_eg',
+  'midlevel_knight', 'midlevel_bishop', 'midlevel_rook', 'midlevel_queen', 'midlevel_king',
+  'pawn_rank3', 'pawn_rank4', 'pawn_rank5',
+  'passed_pawn', 'passed_pawn_adv_eg',
+  'mob_knight', 'mob_bishop', 'mob_rook', 'mob_queen',
+  'king_shelter_mg', 'king_attack_mg',
+  'bishop_both_colors', 'doubled_pawn', 'protected_pawn', 'tempo',
+  // added for training phase 2 (earlier generations have weight 0 here)
+  'king_exposure_mg', 'hanging_theirs_stm', 'hanging_ours_stm', 'pawn_threat',
+];
+const NF = FEATURES.length;
+
+const wpX = new Int8Array(16), wpY = new Int8Array(16), wpZ = new Int8Array(16);
+const bpX = new Int8Array(16), bpY = new Int8Array(16), bpZ = new Int8Array(16);
+const ATK = [new Int8Array(NSQ), new Int8Array(NSQ)], PATK = [new Int8Array(NSQ), new Int8Array(NSQ)];
+const padWeights = (w) => { const o = new Float64Array(NF); for (let i = 0; i < NF && i < w.length; i++) o[i] = w[i]; return o; };
+
+// Fill f (Float64Array(NF)) with White-minus-Black feature values.
+function features(pos, f) {
+  f.fill(0);
+  const b = pos.board, c = pos.cnt;
+  const phase = c[KNIGHT] + c[KNIGHT | 8] + c[BISHOP] + c[BISHOP | 8] + 2 * (c[ROOK] + c[ROOK | 8]) + 4 * (c[QUEEN] + c[QUEEN | 8]);
+  const mg = Math.min(phase, 28) / 28, eg = 1 - mg;
+  const kx = [SX[pos.king[0]], SX[pos.king[1]]], ky = [SY[pos.king[0]], SY[pos.king[1]]], kz = [SZ[pos.king[0]], SZ[pos.king[1]]];
+  const att = [0, 0];
+  const A0 = ATK[0], A1 = ATK[1], P0 = PATK[0], P1 = PATK[1];
+  A0.fill(0); A1.fill(0); P0.fill(0); P1.fill(0);
+  let nwp = 0, nbp = 0, bpar = [0, 0, 0, 0];
+  for (let i = 0; i < 108; i++) {
+    const s = SQUARES[i], p = b[s];
+    if (p === EMPTY) continue;
+    const col = (p >> 3) & 1, sg = col ? -1 : 1, t = p & 7, cen = CEN[s], z = SZ[s];
+    if (t === PAWN) {
+      f[0] += sg; f[5] += sg * cen;
+      const rel = col ? 5 - SY[s] : SY[s];
+      if (rel >= 2) f[17 + rel - 2] += sg;
+      if (col === 0) {
+        A0[s + 11]++; A0[s + 9]++; A0[s + 110]++; A0[s - 90]++;
+        P0[s + 11]++; P0[s + 9]++; P0[s + 110]++; P0[s - 90]++;
+        wpX[nwp] = SX[s]; wpY[nwp] = SY[s]; wpZ[nwp++] = z;
+        if (b[s - 11] === PAWN || b[s - 9] === PAWN || b[s - 110] === PAWN || b[s + 90] === PAWN) f[30] += 1;
+      } else {
+        A1[s - 11]++; A1[s - 9]++; A1[s - 110]++; A1[s + 90]++;
+        P1[s - 11]++; P1[s - 9]++; P1[s - 110]++; P1[s + 90]++;
+        bpX[nbp] = SX[s]; bpY[nbp] = SY[s]; bpZ[nbp++] = z;
+        const bp = PAWN | 8;
+        if (b[s + 11] === bp || b[s + 9] === bp || b[s + 110] === bp || b[s - 90] === bp) f[30] -= 1;
+      }
+      continue;
+    }
+    if (t === KING) {
+      f[10] += sg * cen * mg; f[11] += sg * cen * eg;
+      if (z === 1) f[16] += sg;
+      let sh = 0, ex = 0;
+      const AK = ATK[col];
+      for (let k = 0; k < 26; k++) {
+        const d = ALL_DIRS[k], q = b[s + d];
+        if (q !== OFF) AK[s + d]++;
+        if (q !== EMPTY && q !== OFF && ((q >> 3) & 1) === col) sh++;
+        let t2 = s + d;
+        while (b[t2] === EMPTY) { ex++; t2 += d; }
+      }
+      f[26] += sg * sh * mg;
+      f[32] += sg * ex * mg;
+      continue;
+    }
+    f[t - 1] += sg; f[t + 4] += sg * cen;
+    if (z === 1) f[t + 10] += sg;
+    const ex = kx[col ^ 1], ey = ky[col ^ 1], ez = kz[col ^ 1];
+    let mob = 0, a = 0;
+    const AC = ATK[col];
+    if (t === KNIGHT) {
+      for (let k = 0; k < 24; k++) {
+        const to = s + KNIGHT_JUMPS[k], q = b[to];
+        if (q === OFF) continue;
+        AC[to]++;
+        if (q !== EMPTY && ((q >> 3) & 1) === col) continue;
+        mob++;
+        if (Math.abs(SX[to] - ex) <= 1 && Math.abs(SY[to] - ey) <= 1 && Math.abs(SZ[to] - ez) <= 1) a++;
+      }
+    } else {
+      if (t === BISHOP) bpar[col * 2 + ((SX[s] + SY[s] + z) & 1)] = 1;
+      const D = SLIDE_DIRS[t];
+      for (let k = 0; k < D.length; k++) {
+        const d = D[k]; let to = s + d;
+        for (;;) {
+          const q = b[to];
+          if (q === OFF) break;
+          AC[to]++;
+          if (q !== EMPTY && ((q >> 3) & 1) === col) break;
+          mob++;
+          if (Math.abs(SX[to] - ex) <= 1 && Math.abs(SY[to] - ey) <= 1 && Math.abs(SZ[to] - ez) <= 1) a++;
+          if (q !== EMPTY) break;
+          to += d;
+        }
+      }
+    }
+    f[t + 20] += sg * mob;
+    att[col] += a;
+  }
+  f[27] = (att[0] - att[1]) * mg;
+  f[28] = (bpar[0] & bpar[1]) - (bpar[2] & bpar[3]);
+  // pawn structure
+  for (let i = 0; i < nwp; i++) {
+    let passed = true;
+    for (let j = 0; j < nbp; j++)
+      if (bpY[j] > wpY[i] && Math.abs(bpX[j] - wpX[i]) <= 1 && Math.abs(bpZ[j] - wpZ[i]) <= 1) { passed = false; break; }
+    if (passed) { f[20] += 1; f[21] += wpY[i] * eg; }
+    for (let j = i + 1; j < nwp; j++) if (wpX[j] === wpX[i] && wpZ[j] === wpZ[i]) f[29] += 1;
+  }
+  for (let i = 0; i < nbp; i++) {
+    let passed = true;
+    for (let j = 0; j < nwp; j++)
+      if (wpY[j] < bpY[i] && Math.abs(wpX[j] - bpX[i]) <= 1 && Math.abs(wpZ[j] - bpZ[i]) <= 1) { passed = false; break; }
+    if (passed) { f[20] -= 1; f[21] -= (5 - bpY[i]) * eg; }
+    for (let j = i + 1; j < nbp; j++) if (bpX[j] === bpX[i] && bpZ[j] === bpZ[i]) f[29] -= 1;
+  }
+  f[31] = pos.side === 0 ? 1 : -1;
+  // hanging pieces (attacked, undefended) and pieces attacked by pawns
+  const hang = [0, 0];
+  let pt = 0;
+  for (let i = 0; i < 108; i++) {
+    const s = SQUARES[i], p = b[s];
+    if (p === EMPTY || (p & 7) === KING) continue;
+    const col = (p >> 3) & 1;
+    if (ATK[col ^ 1][s] && !ATK[col][s]) hang[col]++;
+    if ((p & 7) !== PAWN && PATK[col ^ 1][s]) pt += col ? 1 : -1;
+  }
+  const stm = pos.side, ssg = stm === 0 ? 1 : -1;
+  f[33] = ssg * hang[stm ^ 1];
+  f[34] = ssg * hang[stm];
+  f[35] = pt;
+  return f;
+}
+
+const fbuf = new Float64Array(NF);
+function evaluate(pos, w) {
+  features(pos, fbuf);
+  let s = 0;
+  for (let i = 0; i < NF; i++) s += w[i] * fbuf[i];
+  s = Math.round(s);
+  if (s > 20000) s = 20000; else if (s < -20000) s = -20000;
+  return pos.side === 0 ? s : -s;
+}
+
+// ---------------------------------------------------------------------------
+// Search: iterative deepening PVS alpha-beta with transposition table,
+// null-move pruning, late-move reductions, killers, history, quiescence.
+// ---------------------------------------------------------------------------
+const MATE = 30000;
+const INF = 32000;
+const MAXDEPTH = 64;
+const TT_EXACT = 1, TT_LOWER = 2, TT_UPPER = 3;
+
+class Engine {
+  constructor(weights, ttBits = 20) {
+    this.w = padWeights(weights);
+    this.ttSize = 1 << ttBits; this.ttMask = this.ttSize - 1;
+    this.ttKey = new Int32Array(this.ttSize);
+    this.ttMove = new Int32Array(this.ttSize);
+    this.ttScore = new Int16Array(this.ttSize);
+    this.ttDepth = new Int8Array(this.ttSize);
+    this.ttFlag = new Int8Array(this.ttSize);
+    this.moveBuf = new Int32Array(MAXDEPTH * 2 * 512);
+    this.scoreBuf = new Int32Array(MAXDEPTH * 2 * 512);
+    this.killers = new Int32Array(MAXDEPTH * 2 * 2);
+    this.history = new Int32Array(16 * NSQ);
+    const pv = [8, 1, 3, 3, 5, 9, 0]; // only used for capture ORDERING (MVV-LVA), not evaluation
+    this.ordVal = new Int32Array(16);
+    for (let i = 0; i < 16; i++) this.ordVal[i] = pv[i & 7] || 0;
+    this.ordVal[PAWN] = this.ordVal[PAWN | 8] = 1;
+  }
+
+  setWeights(w) { this.w = padWeights(w); this.clearTT(); }
+  clearTT() { this.ttFlag.fill(0); this.history.fill(0); }
+
+  // opts: { maxDepth, maxNodes, timeMs, noise, rng, onInfo }
+  search(pos, opts = {}) {
+    this.pos = pos;
+    this.nodes = 0; this.stop = false;
+    this.maxNodes = opts.maxNodes || Infinity;
+    this.deadline = opts.timeMs ? Date.now() + opts.timeMs : Infinity;
+    this.killers.fill(0);
+    for (let i = 0; i < this.history.length; i++) this.history[i] >>= 2;
+    const maxDepth = opts.maxDepth || MAXDEPTH - 4;
+    const rng = opts.rng || Math.random;
+
+    // Root moves (legal), with optional per-move noise for variety.
+    const root = pos.legalMoves();
+    if (root.length === 0) return { move: 0, score: pos.inCheck() ? -MATE : 0, depth: 0, nodes: 0, pv: [] };
+    const noise = new Map();
+    for (const m of root) noise.set(m, opts.noise ? Math.floor(rng() * opts.noise) : 0);
+    let best = root[0], bestScore = -INF, depthDone = 0, pv = [best];
+    if (root.length === 1 && !opts.analyze) return { move: best, score: 0, depth: 0, nodes: 0, pv };
+
+    let order = root.slice();
+    for (let d = 1; d <= maxDepth; d++) {
+      let alpha = -INF, curBest = 0, curScore = -INF;
+      const scored = [];
+      for (let i = 0; i < order.length; i++) {
+        const m = order[i];
+        pos.make(m);
+        let sc;
+        const nz = noise.get(m);
+        if (i === 0 || opts.noise) sc = -this.negamax(d - 1, -INF, -(alpha - nz), 1, true) + nz;
+        else {
+          sc = -this.negamax(d - 1, -alpha - 1, -alpha, 1, true);
+          if (sc > alpha && !this.stop) sc = -this.negamax(d - 1, -INF, -alpha, 1, true);
+        }
+        pos.unmake();
+        if (this.stop) break;
+        scored.push([m, sc]);
+        if (sc > curScore) { curScore = sc; curBest = m; }
+        if (sc > alpha) alpha = sc;
+      }
+      if (this.stop && !curBest) break;
+      if (curBest) {
+        best = curBest; bestScore = curScore; depthDone = d;
+        // order: best first, then others by score
+        const seen = new Set(scored.map((x) => x[0]));
+        scored.sort((a, b) => b[1] - a[1]);
+        order = scored.map((x) => x[0]).concat(order.filter((m) => !seen.has(m)));
+        pv = this.extractPV(pos, best);
+        if (opts.onInfo) opts.onInfo({ depth: d, score: bestScore, nodes: this.nodes, pv });
+      }
+      if (this.stop) break;
+      if (Math.abs(bestScore) > MATE - 100 && d > 2) break;
+      // don't start an iteration we likely can't finish
+      if (opts.timeMs && (this.deadline - Date.now()) < opts.timeMs * 0.55) break;
+    }
+    return { move: best, score: bestScore, depth: depthDone, nodes: this.nodes, pv };
+  }
+
+  extractPV(pos, first) {
+    const pv = [first]; let made = 0;
+    pos.make(first); made++;
+    const seen = new Set();
+    while (pv.length < 12) {
+      const i = pos.hlo & this.ttMask;
+      if (this.ttFlag[i] === 0 || this.ttKey[i] !== pos.hhi) break;
+      const m = this.ttMove[i];
+      if (!m || seen.has(pos.hlo)) break;
+      seen.add(pos.hlo);
+      const legal = pos.legalMoves();
+      if (!legal.includes(m)) break;
+      pv.push(m); pos.make(m); made++;
+    }
+    while (made--) pos.unmake();
+    return pv;
+  }
+
+  checkStop() {
+    if (this.nodes >= this.maxNodes || ((this.nodes & 1023) === 0 && Date.now() > this.deadline)) this.stop = true;
+  }
+
+  negamax(depth, alpha, beta, ply, canNull) {
+    const pos = this.pos;
+    if (pos.half >= 100 || pos.repetitions() > 0) return 0;
+    if (ply >= MAXDEPTH - 2) return evaluate(pos, this.w);
+    const inCheck = pos.inCheck();
+    if (inCheck) depth++;
+    if (depth <= 0) return this.qsearch(alpha, beta, ply, 0);
+    this.nodes++; this.checkStop(); if (this.stop) return 0;
+
+    // mate distance pruning
+    if (alpha < -MATE + ply) alpha = -MATE + ply;
+    if (beta > MATE - ply - 1) beta = MATE - ply - 1;
+    if (alpha >= beta) return alpha;
+
+    const pvNode = beta - alpha > 1;
+    const ti = pos.hlo & this.ttMask;
+    let ttMove = 0;
+    if (this.ttFlag[ti] && this.ttKey[ti] === pos.hhi) {
+      ttMove = this.ttMove[ti];
+      if (!pvNode && this.ttDepth[ti] >= depth) {
+        let s = this.ttScore[ti];
+        if (s > MATE - 200) s -= ply; else if (s < -MATE + 200) s += ply;
+        const fl = this.ttFlag[ti];
+        if (fl === TT_EXACT || (fl === TT_LOWER && s >= beta) || (fl === TT_UPPER && s <= alpha)) return s;
+      }
+    }
+
+    let staticEval = 0;
+    if (!inCheck && !pvNode) {
+      staticEval = evaluate(pos, this.w);
+      // reverse futility
+      if (depth <= 3 && staticEval - 110 * depth >= beta && Math.abs(beta) < MATE - 200) return staticEval;
+      // null move
+      if (canNull && depth >= 3 && staticEval >= beta && this.hasPieces(pos.side)) {
+        const R = depth >= 6 ? 3 : 2;
+        pos.makeNull();
+        const s = -this.negamax(depth - 1 - R, -beta, -beta + 1, ply + 1, false);
+        pos.unmakeNull();
+        if (this.stop) return 0;
+        if (s >= beta) return s > MATE - 200 ? beta : s;
+      }
+    }
+
+    const base = ply * 512, mb = this.moveBuf, sb = this.scoreBuf, b = pos.board;
+    const n = pos.gen(mb, base, false);
+    const k0 = this.killers[ply * 2], k1 = this.killers[ply * 2 + 1];
+    for (let i = base; i < n; i++) {
+      const m = mb[i], to = (m >> 10) & 1023, cap = b[to];
+      if (m === ttMove) sb[i] = 1 << 30;
+      else if (cap || (m >> 20)) sb[i] = (1 << 28) + this.ordVal[cap] * 64 - this.ordVal[b[m & 1023]] + ((m >> 20) === QUEEN ? 1000 : 0);
+      else if (m === k0) sb[i] = (1 << 27) + 1;
+      else if (m === k1) sb[i] = 1 << 27;
+      else sb[i] = this.history[b[m & 1023] * NSQ + to];
+    }
+
+    let legal = 0, bestScore = -INF, bestMove = 0, flag = TT_UPPER;
+    for (let i = base; i < n; i++) {
+      // selection sort step
+      let bi = i, bs = sb[i];
+      for (let j = i + 1; j < n; j++) if (sb[j] > bs) { bs = sb[j]; bi = j; }
+      const m = mb[bi]; mb[bi] = mb[i]; mb[i] = m; sb[bi] = sb[i]; sb[i] = bs;
+      const quiet = b[(m >> 10) & 1023] === EMPTY && !(m >> 20);
+      const mover = b[m & 1023];
+      pos.make(m);
+      if (pos.illegal()) { pos.unmake(); continue; }
+      legal++;
+      let s;
+      if (legal === 1) s = -this.negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      else {
+        let r = 0;
+        if (depth >= 3 && legal > 3 && quiet && !inCheck && !pos.inCheck()) {
+          r = 1 + (legal > 8 ? 1 : 0) + (depth > 7 ? 1 : 0);
+          if (pvNode) r--;
+        }
+        s = -this.negamax(depth - 1 - r, -alpha - 1, -alpha, ply + 1, true);
+        if (s > alpha && r > 0) s = -this.negamax(depth - 1, -alpha - 1, -alpha, ply + 1, true);
+        if (s > alpha && s < beta) s = -this.negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      }
+      pos.unmake();
+      if (this.stop) return 0;
+      if (s > bestScore) {
+        bestScore = s; bestMove = m;
+        if (s > alpha) {
+          alpha = s; flag = TT_EXACT;
+          if (s >= beta) {
+            flag = TT_LOWER;
+            if (quiet) {
+              if (this.killers[ply * 2] !== m) { this.killers[ply * 2 + 1] = this.killers[ply * 2]; this.killers[ply * 2] = m; }
+              this.history[mover * NSQ + ((m >> 10) & 1023)] += depth * depth;
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (legal === 0) return inCheck ? -MATE + ply : 0;
+
+    let ts = bestScore;
+    if (ts > MATE - 200) ts += ply; else if (ts < -MATE + 200) ts -= ply;
+    this.ttKey[ti] = pos.hhi; this.ttMove[ti] = bestMove; this.ttScore[ti] = ts;
+    this.ttDepth[ti] = depth; this.ttFlag[ti] = flag;
+    return bestScore;
+  }
+
+  hasPieces(side) {
+    const c = this.pos.cnt, o = side << 3;
+    return c[KNIGHT | o] + c[BISHOP | o] + c[ROOK | o] + c[QUEEN | o] > 0;
+  }
+
+  qsearch(alpha, beta, ply, qd) {
+    const pos = this.pos;
+    this.nodes++; this.checkStop(); if (this.stop) return 0;
+    const inCheck = qd < 3 && pos.inCheck();
+    let best = -INF;
+    if (!inCheck) {
+      const stand = evaluate(pos, this.w);
+      if (stand >= beta) return stand;
+      if (stand > alpha) alpha = stand;
+      best = stand;
+      if (ply >= MAXDEPTH * 2 - 2) return stand;
+    }
+    const base = ply * 512, mb = this.moveBuf, sb = this.scoreBuf, b = pos.board;
+    const n = pos.gen(mb, base, !inCheck);
+    for (let i = base; i < n; i++) {
+      const m = mb[i];
+      sb[i] = this.ordVal[b[(m >> 10) & 1023]] * 64 - this.ordVal[b[m & 1023]] + ((m >> 20) ? 500 : 0);
+    }
+    let legal = 0;
+    for (let i = base; i < n; i++) {
+      let bi = i, bs = sb[i];
+      for (let j = i + 1; j < n; j++) if (sb[j] > bs) { bs = sb[j]; bi = j; }
+      const m = mb[bi]; mb[bi] = mb[i]; mb[i] = m; sb[bi] = sb[i]; sb[i] = bs;
+      pos.make(m);
+      if (pos.illegal()) { pos.unmake(); continue; }
+      legal++;
+      const s = -this.qsearch(-beta, -alpha, ply + 1, qd + 1);
+      pos.unmake();
+      if (this.stop) return 0;
+      if (s > best) {
+        best = s;
+        if (s > alpha) { alpha = s; if (s >= beta) break; }
+      }
+    }
+    if (inCheck && legal === 0) return -MATE + ply;
+    return best;
+  }
+}
+
+// Convenience: zero weights = an engine that knows only the rules.
+const ZERO_WEIGHTS = new Array(NF).fill(0);
+
+let eng = null, lastW = '';
+self.onmessage = (e) => {
+  const { id, purpose, moves, weights, opts } = e.data;
+  const pos = Position.initial();
+  for (const m of moves) pos.make(m);
+  const key = weights.join(',');
+  if (!eng) eng = new Engine(weights, 20);
+  else if (key !== lastW) eng.setWeights(weights);
+  lastW = key;
+  const r = eng.search(pos, Object.assign({}, opts, {
+    onInfo: (i) => self.postMessage({ id, type: 'info', depth: i.depth, score: i.score, nodes: i.nodes }),
+  }));
+  self.postMessage({ id, type: 'done', purpose, move: r.move, score: r.score, depth: r.depth, nodes: r.nodes });
+};</script>
+<script type="module">
+import * as THREE from './vendor/three.module.min.js';
+// STRATA — three-level chess. Rules + AI engine.
+// Pure ES module: runs in the browser (Web Worker) and in Node (training).
+// MIT License.
+
+// ---------------------------------------------------------------------------
+// Board geometry: 6 files (a-f) x 6 ranks (1-6) x 3 levels (L, M, H).
+// Stored in a padded 10 x 10 x 7 mailbox so knight leaps never fall off.
+// ---------------------------------------------------------------------------
+const FILES = 6, RANKS = 6, LEVELS = 3;
+const NSQ = 700;
+const EMPTY = 0, PAWN = 1, KNIGHT = 2, BISHOP = 3, ROOK = 4, QUEEN = 5, KING = 6;
+const BLACK = 8, OFF = 16;
+const LEVEL_NAMES = ['L', 'M', 'H'];
+const PIECE_LETTERS = ['', 'P', 'N', 'B', 'R', 'Q', 'K'];
+
+const sq = (x, y, z) => (x + 2) + (y + 2) * 10 + (z + 2) * 100;
+const SX = new Int8Array(NSQ).fill(-1);
+const SY = new Int8Array(NSQ).fill(-1);
+const SZ = new Int8Array(NSQ).fill(-1);
+const sqList = [];
+for (let z = 0; z < LEVELS; z++)
+  for (let y = 0; y < RANKS; y++)
+    for (let x = 0; x < FILES; x++) {
+      const s = sq(x, y, z);
+      SX[s] = x; SY[s] = y; SZ[s] = z;
+      sqList.push(s);
+    }
+const SQUARES = Int16Array.from(sqList);
+const CEN = new Int8Array(NSQ);
+for (const s of SQUARES) CEN[s] = Math.min(SX[s], 5 - SX[s]) + Math.min(SY[s], 5 - SY[s]);
+
+const sqName = (s) => 'abcdef'[SX[s]] + (SY[s] + 1) + LEVEL_NAMES[SZ[s]];
+function parseSq(name) {
+  const x = 'abcdef'.indexOf(name[0]), y = +name[1] - 1, z = LEVEL_NAMES.indexOf(name[2]);
+  return sq(x, y, z);
+}
+
+const o = (dx, dy, dz) => dx + dy * 10 + dz * 100;
+const ROOK_DIRS = [], BISHOP_DIRS = [], TRI_DIRS = [], ALL_DIRS = [], KNIGHT_JUMPS = [];
+for (let dz = -1; dz <= 1; dz++)
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const n = (dx !== 0) + (dy !== 0) + (dz !== 0);
+      if (!n) continue;
+      ALL_DIRS.push(o(dx, dy, dz));
+      (n === 1 ? ROOK_DIRS : n === 2 ? BISHOP_DIRS : TRI_DIRS).push(o(dx, dy, dz));
+    }
+for (let dz = -2; dz <= 2; dz++)
+  for (let dy = -2; dy <= 2; dy++)
+    for (let dx = -2; dx <= 2; dx++) {
+      const a = [Math.abs(dx), Math.abs(dy), Math.abs(dz)].sort().join('');
+      if (a === '012') KNIGHT_JUMPS.push(o(dx, dy, dz));
+    }
+const SLIDE_DIRS = [];
+SLIDE_DIRS[BISHOP] = BISHOP_DIRS; SLIDE_DIRS[ROOK] = ROOK_DIRS; SLIDE_DIRS[QUEEN] = ALL_DIRS;
+
+// Move encoding: from | to << 10 | promo << 20
+const mFrom = (m) => m & 1023;
+const mTo = (m) => (m >> 10) & 1023;
+const mPromo = (m) => (m >> 20) & 7;
+const mk = (f, t, p) => f | (t << 10) | (p << 20);
+
+// ---------------------------------------------------------------------------
+// Zobrist hashing (deterministic PRNG so hashes match across workers)
+// ---------------------------------------------------------------------------
+let seed = 0x9e3779b9 | 0;
+function rnd32() { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; }
+const ZLO = new Int32Array(16 * NSQ), ZHI = new Int32Array(16 * NSQ);
+for (let i = 0; i < ZLO.length; i++) { ZLO[i] = rnd32(); ZHI[i] = rnd32(); }
+const ZSIDE_LO = rnd32(), ZSIDE_HI = rnd32();
+
+// ---------------------------------------------------------------------------
+// Starting position. White on ranks 1-2, Black mirrored on ranks 5-6.
+//   High:  . B . . B .   /  . . P P . .
+//   Mid:   R N Q K N R   /  P P P P P P
+//   Low:   . B . . B .   /  . . P P . .
+// ---------------------------------------------------------------------------
+const START = {
+  0: { back: [0, BISHOP, 0, 0, BISHOP, 0], pawns: [0, 0, 1, 1, 0, 0] },
+  1: { back: [ROOK, KNIGHT, QUEEN, KING, KNIGHT, ROOK], pawns: [1, 1, 1, 1, 1, 1] },
+  2: { back: [0, BISHOP, 0, 0, BISHOP, 0], pawns: [0, 0, 1, 1, 0, 0] },
+};
+
+const MAXPLY = 2048;
+
+class Position {
+  constructor() {
+    this.board = new Int8Array(NSQ).fill(OFF);
+    for (const s of SQUARES) this.board[s] = EMPTY;
+    this.side = 0;
+    this.king = [0, 0];
+    this.cnt = new Int8Array(16);
+    this.hlo = 0; this.hhi = 0;
+    this.half = 0;
+    this.ply = 0;
+    this.histLo = new Int32Array(MAXPLY);
+    this.histHi = new Int32Array(MAXPLY);
+    this.capStack = new Int8Array(MAXPLY);
+    this.halfStack = new Int16Array(MAXPLY);
+    this.moveStack = new Int32Array(MAXPLY);
+  }
+
+  static initial() {
+    const p = new Position();
+    for (let z = 0; z < 3; z++)
+      for (let x = 0; x < 6; x++) {
+        const b = START[z].back[x];
+        if (b) { p.put(sq(x, 0, z), b); p.put(sq(x, 5, z), b | BLACK); }
+        if (START[z].pawns[x]) { p.put(sq(x, 1, z), PAWN); p.put(sq(x, 4, z), PAWN | BLACK); }
+      }
+    return p;
+  }
+
+  put(s, pc) {
+    this.board[s] = pc;
+    this.cnt[pc]++;
+    this.hlo ^= ZLO[pc * NSQ + s]; this.hhi ^= ZHI[pc * NSQ + s];
+    if ((pc & 7) === KING) this.king[(pc >> 3) & 1] = s;
+  }
+
+  clone() {
+    const p = new Position();
+    p.board.set(this.board); p.side = this.side; p.king = this.king.slice();
+    p.cnt.set(this.cnt); p.hlo = this.hlo; p.hhi = this.hhi; p.half = this.half; p.ply = this.ply;
+    p.histLo.set(this.histLo); p.histHi.set(this.histHi); p.capStack.set(this.capStack);
+    p.halfStack.set(this.halfStack); p.moveStack.set(this.moveStack);
+    return p;
+  }
+
+  make(m) {
+    const b = this.board, from = m & 1023, to = (m >> 10) & 1023, promo = (m >> 20) & 7;
+    const pc = b[from], cap = b[to], ply = this.ply;
+    this.histLo[ply] = this.hlo; this.histHi[ply] = this.hhi;
+    this.capStack[ply] = cap; this.halfStack[ply] = this.half; this.moveStack[ply] = m;
+    let lo = this.hlo ^ ZLO[pc * NSQ + from] ^ ZSIDE_LO, hi = this.hhi ^ ZHI[pc * NSQ + from] ^ ZSIDE_HI;
+    if (cap) { lo ^= ZLO[cap * NSQ + to]; hi ^= ZHI[cap * NSQ + to]; this.cnt[cap]--; }
+    let np = pc;
+    if (promo) { np = promo | (pc & BLACK); this.cnt[pc]--; this.cnt[np]++; }
+    lo ^= ZLO[np * NSQ + to]; hi ^= ZHI[np * NSQ + to];
+    b[to] = np; b[from] = EMPTY;
+    if ((pc & 7) === KING) this.king[this.side] = to;
+    this.half = (cap || (pc & 7) === PAWN) ? 0 : this.half + 1;
+    this.hlo = lo; this.hhi = hi;
+    this.side ^= 1; this.ply = ply + 1;
+  }
+
+  unmake() {
+    const ply = --this.ply;
+    const m = this.moveStack[ply], b = this.board;
+    const from = m & 1023, to = (m >> 10) & 1023, promo = (m >> 20) & 7;
+    this.side ^= 1;
+    let pc = b[to];
+    if (promo) { this.cnt[pc]--; pc = PAWN | (pc & BLACK); this.cnt[pc]++; }
+    const cap = this.capStack[ply];
+    b[from] = pc; b[to] = cap;
+    if (cap) this.cnt[cap]++;
+    if ((pc & 7) === KING) this.king[this.side] = from;
+    this.half = this.halfStack[ply];
+    this.hlo = this.histLo[ply]; this.hhi = this.histHi[ply];
+  }
+
+  makeNull() {
+    const ply = this.ply;
+    this.histLo[ply] = this.hlo; this.histHi[ply] = this.hhi;
+    this.halfStack[ply] = this.half; this.moveStack[ply] = 0; this.capStack[ply] = 0;
+    this.hlo ^= ZSIDE_LO; this.hhi ^= ZSIDE_HI; this.side ^= 1; this.ply++; this.half = 0;
+  }
+  unmakeNull() {
+    const ply = --this.ply;
+    this.side ^= 1; this.half = this.halfStack[ply];
+    this.hlo = this.histLo[ply]; this.hhi = this.histHi[ply];
+  }
+
+  // Is square s attacked by side `by`?
+  attacked(s, by) {
+    const b = this.board, bb = by << 3;
+    if (by === 0) {
+      if (b[s - 11] === PAWN || b[s - 9] === PAWN || b[s - 110] === PAWN || b[s + 90] === PAWN) return true;
+    } else {
+      const bp = PAWN | BLACK;
+      if (b[s + 11] === bp || b[s + 9] === bp || b[s + 110] === bp || b[s - 90] === bp) return true;
+    }
+    const kn = KNIGHT | bb, kg = KING | bb, rk = ROOK | bb, bs = BISHOP | bb, qn = QUEEN | bb;
+    for (let i = 0; i < 24; i++) if (b[s + KNIGHT_JUMPS[i]] === kn) return true;
+    for (let i = 0; i < 26; i++) if (b[s + ALL_DIRS[i]] === kg) return true;
+    for (let i = 0; i < 6; i++) {
+      const d = ROOK_DIRS[i]; let t = s + d;
+      while (b[t] === EMPTY) t += d;
+      if (b[t] === rk || b[t] === qn) return true;
+    }
+    for (let i = 0; i < 12; i++) {
+      const d = BISHOP_DIRS[i]; let t = s + d;
+      while (b[t] === EMPTY) t += d;
+      if (b[t] === bs || b[t] === qn) return true;
+    }
+    for (let i = 0; i < 8; i++) {
+      const d = TRI_DIRS[i]; let t = s + d;
+      while (b[t] === EMPTY) t += d;
+      if (b[t] === qn) return true;
+    }
+    return false;
+  }
+
+  inCheck() { return this.attacked(this.king[this.side], this.side ^ 1); }
+  // After make(): did the mover leave their own king in check?
+  illegal() { return this.attacked(this.king[this.side ^ 1], this.side); }
+
+  // Pseudo-legal move generation into buf starting at n. Returns new length.
+  gen(buf, n, capsOnly) {
+    const b = this.board, side = this.side;
+    for (let i = 0; i < 108; i++) {
+      const s = SQUARES[i], p = b[s];
+      if (p === EMPTY || ((p >> 3) & 1) !== side) continue;
+      const t = p & 7;
+      if (t === PAWN) {
+        const fwd = side ? -10 : 10, last = side ? 0 : 5;
+        let to = s + fwd;
+        if (b[to] === EMPTY && (!capsOnly || SY[to] === last)) n = this.addPawn(buf, n, s, to, last, capsOnly);
+        for (let k = 0; k < 4; k++) {
+          to = s + fwd + (k === 0 ? 1 : k === 1 ? -1 : k === 2 ? 100 : -100);
+          const q = b[to];
+          if (q !== EMPTY && q !== OFF && ((q >> 3) & 1) !== side) n = this.addPawn(buf, n, s, to, last, capsOnly);
+        }
+      } else if (t === KNIGHT || t === KING) {
+        const J = t === KNIGHT ? KNIGHT_JUMPS : ALL_DIRS;
+        for (let k = 0; k < J.length; k++) {
+          const to = s + J[k], q = b[to];
+          if (q === OFF) continue;
+          if (q === EMPTY) { if (!capsOnly) buf[n++] = mk(s, to, 0); }
+          else if (((q >> 3) & 1) !== side) buf[n++] = mk(s, to, 0);
+        }
+      } else {
+        const D = SLIDE_DIRS[t];
+        for (let k = 0; k < D.length; k++) {
+          const d = D[k]; let to = s + d;
+          while (b[to] === EMPTY) { if (!capsOnly) buf[n++] = mk(s, to, 0); to += d; }
+          const q = b[to];
+          if (q !== OFF && ((q >> 3) & 1) !== side) buf[n++] = mk(s, to, 0);
+        }
+      }
+    }
+    return n;
+  }
+
+  addPawn(buf, n, s, to, last, capsOnly) {
+    if (SY[to] === last) {
+      buf[n++] = mk(s, to, QUEEN);
+      if (!capsOnly) { buf[n++] = mk(s, to, KNIGHT); buf[n++] = mk(s, to, ROOK); buf[n++] = mk(s, to, BISHOP); }
+    } else buf[n++] = mk(s, to, 0);
+    return n;
+  }
+
+  legalMoves() {
+    const buf = new Int32Array(512), n = this.gen(buf, 0, false), out = [];
+    for (let i = 0; i < n; i++) {
+      this.make(buf[i]);
+      if (!this.illegal()) out.push(buf[i]);
+      this.unmake();
+    }
+    return out;
+  }
+
+  repetitions() {
+    let c = 0;
+    for (let p = this.ply - 2; p >= 0 && p >= this.ply - this.half; p -= 2)
+      if (this.histLo[p] === this.hlo && this.histHi[p] === this.hhi) c++;
+    return c;
+  }
+
+  insufficient() {
+    const c = this.cnt;
+    if (c[PAWN] || c[PAWN | BLACK] || c[ROOK] || c[ROOK | BLACK] || c[QUEEN] || c[QUEEN | BLACK]) return false;
+    return c[KNIGHT] + c[BISHOP] + c[KNIGHT | BLACK] + c[BISHOP | BLACK] <= 1;
+  }
+
+  // Game status: null if ongoing, else { result: '1-0'|'0-1'|'1/2-1/2', reason }
+  status() {
+    const moves = this.legalMoves();
+    if (moves.length === 0) {
+      if (this.inCheck()) return { result: this.side ? '1-0' : '0-1', reason: 'checkmate' };
+      return { result: '1/2-1/2', reason: 'stalemate' };
+    }
+    if (this.repetitions() >= 2) return { result: '1/2-1/2', reason: 'threefold repetition' };
+    if (this.half >= 100) return { result: '1/2-1/2', reason: '50-move rule' };
+    if (this.insufficient()) return { result: '1/2-1/2', reason: 'insufficient material' };
+    return null;
+  }
+
+  moveName(m) {
+    const f = mFrom(m), t = mTo(m), p = this.board[f] & 7, cap = this.board[t] !== EMPTY;
+    let s = (p === PAWN ? '' : PIECE_LETTERS[p]) + sqName(f) + (cap ? 'x' : '-') + sqName(t);
+    if (mPromo(m)) s += '=' + PIECE_LETTERS[mPromo(m)];
+    return s;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Evaluation: a linear function of 32 hand-picked *features*.
+// The weights are NOT hand-set: they start at zero and are learned by self-play
+// (see train/). The engine knows the rules and nothing else at generation 0.
+// ---------------------------------------------------------------------------
+const FEATURES = [
+  'mat_pawn', 'mat_knight', 'mat_bishop', 'mat_rook', 'mat_queen',
+  'center_pawn', 'center_knight', 'center_bishop', 'center_rook', 'center_queen', 'center_king_mg', 'center_king_eg',
+  'midlevel_knight', 'midlevel_bishop', 'midlevel_rook', 'midlevel_queen', 'midlevel_king',
+  'pawn_rank3', 'pawn_rank4', 'pawn_rank5',
+  'passed_pawn', 'passed_pawn_adv_eg',
+  'mob_knight', 'mob_bishop', 'mob_rook', 'mob_queen',
+  'king_shelter_mg', 'king_attack_mg',
+  'bishop_both_colors', 'doubled_pawn', 'protected_pawn', 'tempo',
+  // added for training phase 2 (earlier generations have weight 0 here)
+  'king_exposure_mg', 'hanging_theirs_stm', 'hanging_ours_stm', 'pawn_threat',
+];
+const NF = FEATURES.length;
+
+const wpX = new Int8Array(16), wpY = new Int8Array(16), wpZ = new Int8Array(16);
+const bpX = new Int8Array(16), bpY = new Int8Array(16), bpZ = new Int8Array(16);
+const ATK = [new Int8Array(NSQ), new Int8Array(NSQ)], PATK = [new Int8Array(NSQ), new Int8Array(NSQ)];
+const padWeights = (w) => { const o = new Float64Array(NF); for (let i = 0; i < NF && i < w.length; i++) o[i] = w[i]; return o; };
+
+// Fill f (Float64Array(NF)) with White-minus-Black feature values.
+function features(pos, f) {
+  f.fill(0);
+  const b = pos.board, c = pos.cnt;
+  const phase = c[KNIGHT] + c[KNIGHT | 8] + c[BISHOP] + c[BISHOP | 8] + 2 * (c[ROOK] + c[ROOK | 8]) + 4 * (c[QUEEN] + c[QUEEN | 8]);
+  const mg = Math.min(phase, 28) / 28, eg = 1 - mg;
+  const kx = [SX[pos.king[0]], SX[pos.king[1]]], ky = [SY[pos.king[0]], SY[pos.king[1]]], kz = [SZ[pos.king[0]], SZ[pos.king[1]]];
+  const att = [0, 0];
+  const A0 = ATK[0], A1 = ATK[1], P0 = PATK[0], P1 = PATK[1];
+  A0.fill(0); A1.fill(0); P0.fill(0); P1.fill(0);
+  let nwp = 0, nbp = 0, bpar = [0, 0, 0, 0];
+  for (let i = 0; i < 108; i++) {
+    const s = SQUARES[i], p = b[s];
+    if (p === EMPTY) continue;
+    const col = (p >> 3) & 1, sg = col ? -1 : 1, t = p & 7, cen = CEN[s], z = SZ[s];
+    if (t === PAWN) {
+      f[0] += sg; f[5] += sg * cen;
+      const rel = col ? 5 - SY[s] : SY[s];
+      if (rel >= 2) f[17 + rel - 2] += sg;
+      if (col === 0) {
+        A0[s + 11]++; A0[s + 9]++; A0[s + 110]++; A0[s - 90]++;
+        P0[s + 11]++; P0[s + 9]++; P0[s + 110]++; P0[s - 90]++;
+        wpX[nwp] = SX[s]; wpY[nwp] = SY[s]; wpZ[nwp++] = z;
+        if (b[s - 11] === PAWN || b[s - 9] === PAWN || b[s - 110] === PAWN || b[s + 90] === PAWN) f[30] += 1;
+      } else {
+        A1[s - 11]++; A1[s - 9]++; A1[s - 110]++; A1[s + 90]++;
+        P1[s - 11]++; P1[s - 9]++; P1[s - 110]++; P1[s + 90]++;
+        bpX[nbp] = SX[s]; bpY[nbp] = SY[s]; bpZ[nbp++] = z;
+        const bp = PAWN | 8;
+        if (b[s + 11] === bp || b[s + 9] === bp || b[s + 110] === bp || b[s - 90] === bp) f[30] -= 1;
+      }
+      continue;
+    }
+    if (t === KING) {
+      f[10] += sg * cen * mg; f[11] += sg * cen * eg;
+      if (z === 1) f[16] += sg;
+      let sh = 0, ex = 0;
+      const AK = ATK[col];
+      for (let k = 0; k < 26; k++) {
+        const d = ALL_DIRS[k], q = b[s + d];
+        if (q !== OFF) AK[s + d]++;
+        if (q !== EMPTY && q !== OFF && ((q >> 3) & 1) === col) sh++;
+        let t2 = s + d;
+        while (b[t2] === EMPTY) { ex++; t2 += d; }
+      }
+      f[26] += sg * sh * mg;
+      f[32] += sg * ex * mg;
+      continue;
+    }
+    f[t - 1] += sg; f[t + 4] += sg * cen;
+    if (z === 1) f[t + 10] += sg;
+    const ex = kx[col ^ 1], ey = ky[col ^ 1], ez = kz[col ^ 1];
+    let mob = 0, a = 0;
+    const AC = ATK[col];
+    if (t === KNIGHT) {
+      for (let k = 0; k < 24; k++) {
+        const to = s + KNIGHT_JUMPS[k], q = b[to];
+        if (q === OFF) continue;
+        AC[to]++;
+        if (q !== EMPTY && ((q >> 3) & 1) === col) continue;
+        mob++;
+        if (Math.abs(SX[to] - ex) <= 1 && Math.abs(SY[to] - ey) <= 1 && Math.abs(SZ[to] - ez) <= 1) a++;
+      }
+    } else {
+      if (t === BISHOP) bpar[col * 2 + ((SX[s] + SY[s] + z) & 1)] = 1;
+      const D = SLIDE_DIRS[t];
+      for (let k = 0; k < D.length; k++) {
+        const d = D[k]; let to = s + d;
+        for (;;) {
+          const q = b[to];
+          if (q === OFF) break;
+          AC[to]++;
+          if (q !== EMPTY && ((q >> 3) & 1) === col) break;
+          mob++;
+          if (Math.abs(SX[to] - ex) <= 1 && Math.abs(SY[to] - ey) <= 1 && Math.abs(SZ[to] - ez) <= 1) a++;
+          if (q !== EMPTY) break;
+          to += d;
+        }
+      }
+    }
+    f[t + 20] += sg * mob;
+    att[col] += a;
+  }
+  f[27] = (att[0] - att[1]) * mg;
+  f[28] = (bpar[0] & bpar[1]) - (bpar[2] & bpar[3]);
+  // pawn structure
+  for (let i = 0; i < nwp; i++) {
+    let passed = true;
+    for (let j = 0; j < nbp; j++)
+      if (bpY[j] > wpY[i] && Math.abs(bpX[j] - wpX[i]) <= 1 && Math.abs(bpZ[j] - wpZ[i]) <= 1) { passed = false; break; }
+    if (passed) { f[20] += 1; f[21] += wpY[i] * eg; }
+    for (let j = i + 1; j < nwp; j++) if (wpX[j] === wpX[i] && wpZ[j] === wpZ[i]) f[29] += 1;
+  }
+  for (let i = 0; i < nbp; i++) {
+    let passed = true;
+    for (let j = 0; j < nwp; j++)
+      if (wpY[j] < bpY[i] && Math.abs(wpX[j] - bpX[i]) <= 1 && Math.abs(wpZ[j] - bpZ[i]) <= 1) { passed = false; break; }
+    if (passed) { f[20] -= 1; f[21] -= (5 - bpY[i]) * eg; }
+    for (let j = i + 1; j < nbp; j++) if (bpX[j] === bpX[i] && bpZ[j] === bpZ[i]) f[29] -= 1;
+  }
+  f[31] = pos.side === 0 ? 1 : -1;
+  // hanging pieces (attacked, undefended) and pieces attacked by pawns
+  const hang = [0, 0];
+  let pt = 0;
+  for (let i = 0; i < 108; i++) {
+    const s = SQUARES[i], p = b[s];
+    if (p === EMPTY || (p & 7) === KING) continue;
+    const col = (p >> 3) & 1;
+    if (ATK[col ^ 1][s] && !ATK[col][s]) hang[col]++;
+    if ((p & 7) !== PAWN && PATK[col ^ 1][s]) pt += col ? 1 : -1;
+  }
+  const stm = pos.side, ssg = stm === 0 ? 1 : -1;
+  f[33] = ssg * hang[stm ^ 1];
+  f[34] = ssg * hang[stm];
+  f[35] = pt;
+  return f;
+}
+
+const fbuf = new Float64Array(NF);
+function evaluate(pos, w) {
+  features(pos, fbuf);
+  let s = 0;
+  for (let i = 0; i < NF; i++) s += w[i] * fbuf[i];
+  s = Math.round(s);
+  if (s > 20000) s = 20000; else if (s < -20000) s = -20000;
+  return pos.side === 0 ? s : -s;
+}
+
+// ---------------------------------------------------------------------------
+// Search: iterative deepening PVS alpha-beta with transposition table,
+// null-move pruning, late-move reductions, killers, history, quiescence.
+// ---------------------------------------------------------------------------
+const MATE = 30000;
+const INF = 32000;
+const MAXDEPTH = 64;
+const TT_EXACT = 1, TT_LOWER = 2, TT_UPPER = 3;
+
+class Engine {
+  constructor(weights, ttBits = 20) {
+    this.w = padWeights(weights);
+    this.ttSize = 1 << ttBits; this.ttMask = this.ttSize - 1;
+    this.ttKey = new Int32Array(this.ttSize);
+    this.ttMove = new Int32Array(this.ttSize);
+    this.ttScore = new Int16Array(this.ttSize);
+    this.ttDepth = new Int8Array(this.ttSize);
+    this.ttFlag = new Int8Array(this.ttSize);
+    this.moveBuf = new Int32Array(MAXDEPTH * 2 * 512);
+    this.scoreBuf = new Int32Array(MAXDEPTH * 2 * 512);
+    this.killers = new Int32Array(MAXDEPTH * 2 * 2);
+    this.history = new Int32Array(16 * NSQ);
+    const pv = [8, 1, 3, 3, 5, 9, 0]; // only used for capture ORDERING (MVV-LVA), not evaluation
+    this.ordVal = new Int32Array(16);
+    for (let i = 0; i < 16; i++) this.ordVal[i] = pv[i & 7] || 0;
+    this.ordVal[PAWN] = this.ordVal[PAWN | 8] = 1;
+  }
+
+  setWeights(w) { this.w = padWeights(w); this.clearTT(); }
+  clearTT() { this.ttFlag.fill(0); this.history.fill(0); }
+
+  // opts: { maxDepth, maxNodes, timeMs, noise, rng, onInfo }
+  search(pos, opts = {}) {
+    this.pos = pos;
+    this.nodes = 0; this.stop = false;
+    this.maxNodes = opts.maxNodes || Infinity;
+    this.deadline = opts.timeMs ? Date.now() + opts.timeMs : Infinity;
+    this.killers.fill(0);
+    for (let i = 0; i < this.history.length; i++) this.history[i] >>= 2;
+    const maxDepth = opts.maxDepth || MAXDEPTH - 4;
+    const rng = opts.rng || Math.random;
+
+    // Root moves (legal), with optional per-move noise for variety.
+    const root = pos.legalMoves();
+    if (root.length === 0) return { move: 0, score: pos.inCheck() ? -MATE : 0, depth: 0, nodes: 0, pv: [] };
+    const noise = new Map();
+    for (const m of root) noise.set(m, opts.noise ? Math.floor(rng() * opts.noise) : 0);
+    let best = root[0], bestScore = -INF, depthDone = 0, pv = [best];
+    if (root.length === 1 && !opts.analyze) return { move: best, score: 0, depth: 0, nodes: 0, pv };
+
+    let order = root.slice();
+    for (let d = 1; d <= maxDepth; d++) {
+      let alpha = -INF, curBest = 0, curScore = -INF;
+      const scored = [];
+      for (let i = 0; i < order.length; i++) {
+        const m = order[i];
+        pos.make(m);
+        let sc;
+        const nz = noise.get(m);
+        if (i === 0 || opts.noise) sc = -this.negamax(d - 1, -INF, -(alpha - nz), 1, true) + nz;
+        else {
+          sc = -this.negamax(d - 1, -alpha - 1, -alpha, 1, true);
+          if (sc > alpha && !this.stop) sc = -this.negamax(d - 1, -INF, -alpha, 1, true);
+        }
+        pos.unmake();
+        if (this.stop) break;
+        scored.push([m, sc]);
+        if (sc > curScore) { curScore = sc; curBest = m; }
+        if (sc > alpha) alpha = sc;
+      }
+      if (this.stop && !curBest) break;
+      if (curBest) {
+        best = curBest; bestScore = curScore; depthDone = d;
+        // order: best first, then others by score
+        const seen = new Set(scored.map((x) => x[0]));
+        scored.sort((a, b) => b[1] - a[1]);
+        order = scored.map((x) => x[0]).concat(order.filter((m) => !seen.has(m)));
+        pv = this.extractPV(pos, best);
+        if (opts.onInfo) opts.onInfo({ depth: d, score: bestScore, nodes: this.nodes, pv });
+      }
+      if (this.stop) break;
+      if (Math.abs(bestScore) > MATE - 100 && d > 2) break;
+      // don't start an iteration we likely can't finish
+      if (opts.timeMs && (this.deadline - Date.now()) < opts.timeMs * 0.55) break;
+    }
+    return { move: best, score: bestScore, depth: depthDone, nodes: this.nodes, pv };
+  }
+
+  extractPV(pos, first) {
+    const pv = [first]; let made = 0;
+    pos.make(first); made++;
+    const seen = new Set();
+    while (pv.length < 12) {
+      const i = pos.hlo & this.ttMask;
+      if (this.ttFlag[i] === 0 || this.ttKey[i] !== pos.hhi) break;
+      const m = this.ttMove[i];
+      if (!m || seen.has(pos.hlo)) break;
+      seen.add(pos.hlo);
+      const legal = pos.legalMoves();
+      if (!legal.includes(m)) break;
+      pv.push(m); pos.make(m); made++;
+    }
+    while (made--) pos.unmake();
+    return pv;
+  }
+
+  checkStop() {
+    if (this.nodes >= this.maxNodes || ((this.nodes & 1023) === 0 && Date.now() > this.deadline)) this.stop = true;
+  }
+
+  negamax(depth, alpha, beta, ply, canNull) {
+    const pos = this.pos;
+    if (pos.half >= 100 || pos.repetitions() > 0) return 0;
+    if (ply >= MAXDEPTH - 2) return evaluate(pos, this.w);
+    const inCheck = pos.inCheck();
+    if (inCheck) depth++;
+    if (depth <= 0) return this.qsearch(alpha, beta, ply, 0);
+    this.nodes++; this.checkStop(); if (this.stop) return 0;
+
+    // mate distance pruning
+    if (alpha < -MATE + ply) alpha = -MATE + ply;
+    if (beta > MATE - ply - 1) beta = MATE - ply - 1;
+    if (alpha >= beta) return alpha;
+
+    const pvNode = beta - alpha > 1;
+    const ti = pos.hlo & this.ttMask;
+    let ttMove = 0;
+    if (this.ttFlag[ti] && this.ttKey[ti] === pos.hhi) {
+      ttMove = this.ttMove[ti];
+      if (!pvNode && this.ttDepth[ti] >= depth) {
+        let s = this.ttScore[ti];
+        if (s > MATE - 200) s -= ply; else if (s < -MATE + 200) s += ply;
+        const fl = this.ttFlag[ti];
+        if (fl === TT_EXACT || (fl === TT_LOWER && s >= beta) || (fl === TT_UPPER && s <= alpha)) return s;
+      }
+    }
+
+    let staticEval = 0;
+    if (!inCheck && !pvNode) {
+      staticEval = evaluate(pos, this.w);
+      // reverse futility
+      if (depth <= 3 && staticEval - 110 * depth >= beta && Math.abs(beta) < MATE - 200) return staticEval;
+      // null move
+      if (canNull && depth >= 3 && staticEval >= beta && this.hasPieces(pos.side)) {
+        const R = depth >= 6 ? 3 : 2;
+        pos.makeNull();
+        const s = -this.negamax(depth - 1 - R, -beta, -beta + 1, ply + 1, false);
+        pos.unmakeNull();
+        if (this.stop) return 0;
+        if (s >= beta) return s > MATE - 200 ? beta : s;
+      }
+    }
+
+    const base = ply * 512, mb = this.moveBuf, sb = this.scoreBuf, b = pos.board;
+    const n = pos.gen(mb, base, false);
+    const k0 = this.killers[ply * 2], k1 = this.killers[ply * 2 + 1];
+    for (let i = base; i < n; i++) {
+      const m = mb[i], to = (m >> 10) & 1023, cap = b[to];
+      if (m === ttMove) sb[i] = 1 << 30;
+      else if (cap || (m >> 20)) sb[i] = (1 << 28) + this.ordVal[cap] * 64 - this.ordVal[b[m & 1023]] + ((m >> 20) === QUEEN ? 1000 : 0);
+      else if (m === k0) sb[i] = (1 << 27) + 1;
+      else if (m === k1) sb[i] = 1 << 27;
+      else sb[i] = this.history[b[m & 1023] * NSQ + to];
+    }
+
+    let legal = 0, bestScore = -INF, bestMove = 0, flag = TT_UPPER;
+    for (let i = base; i < n; i++) {
+      // selection sort step
+      let bi = i, bs = sb[i];
+      for (let j = i + 1; j < n; j++) if (sb[j] > bs) { bs = sb[j]; bi = j; }
+      const m = mb[bi]; mb[bi] = mb[i]; mb[i] = m; sb[bi] = sb[i]; sb[i] = bs;
+      const quiet = b[(m >> 10) & 1023] === EMPTY && !(m >> 20);
+      const mover = b[m & 1023];
+      pos.make(m);
+      if (pos.illegal()) { pos.unmake(); continue; }
+      legal++;
+      let s;
+      if (legal === 1) s = -this.negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      else {
+        let r = 0;
+        if (depth >= 3 && legal > 3 && quiet && !inCheck && !pos.inCheck()) {
+          r = 1 + (legal > 8 ? 1 : 0) + (depth > 7 ? 1 : 0);
+          if (pvNode) r--;
+        }
+        s = -this.negamax(depth - 1 - r, -alpha - 1, -alpha, ply + 1, true);
+        if (s > alpha && r > 0) s = -this.negamax(depth - 1, -alpha - 1, -alpha, ply + 1, true);
+        if (s > alpha && s < beta) s = -this.negamax(depth - 1, -beta, -alpha, ply + 1, true);
+      }
+      pos.unmake();
+      if (this.stop) return 0;
+      if (s > bestScore) {
+        bestScore = s; bestMove = m;
+        if (s > alpha) {
+          alpha = s; flag = TT_EXACT;
+          if (s >= beta) {
+            flag = TT_LOWER;
+            if (quiet) {
+              if (this.killers[ply * 2] !== m) { this.killers[ply * 2 + 1] = this.killers[ply * 2]; this.killers[ply * 2] = m; }
+              this.history[mover * NSQ + ((m >> 10) & 1023)] += depth * depth;
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (legal === 0) return inCheck ? -MATE + ply : 0;
+
+    let ts = bestScore;
+    if (ts > MATE - 200) ts += ply; else if (ts < -MATE + 200) ts -= ply;
+    this.ttKey[ti] = pos.hhi; this.ttMove[ti] = bestMove; this.ttScore[ti] = ts;
+    this.ttDepth[ti] = depth; this.ttFlag[ti] = flag;
+    return bestScore;
+  }
+
+  hasPieces(side) {
+    const c = this.pos.cnt, o = side << 3;
+    return c[KNIGHT | o] + c[BISHOP | o] + c[ROOK | o] + c[QUEEN | o] > 0;
+  }
+
+  qsearch(alpha, beta, ply, qd) {
+    const pos = this.pos;
+    this.nodes++; this.checkStop(); if (this.stop) return 0;
+    const inCheck = qd < 3 && pos.inCheck();
+    let best = -INF;
+    if (!inCheck) {
+      const stand = evaluate(pos, this.w);
+      if (stand >= beta) return stand;
+      if (stand > alpha) alpha = stand;
+      best = stand;
+      if (ply >= MAXDEPTH * 2 - 2) return stand;
+    }
+    const base = ply * 512, mb = this.moveBuf, sb = this.scoreBuf, b = pos.board;
+    const n = pos.gen(mb, base, !inCheck);
+    for (let i = base; i < n; i++) {
+      const m = mb[i];
+      sb[i] = this.ordVal[b[(m >> 10) & 1023]] * 64 - this.ordVal[b[m & 1023]] + ((m >> 20) ? 500 : 0);
+    }
+    let legal = 0;
+    for (let i = base; i < n; i++) {
+      let bi = i, bs = sb[i];
+      for (let j = i + 1; j < n; j++) if (sb[j] > bs) { bs = sb[j]; bi = j; }
+      const m = mb[bi]; mb[bi] = mb[i]; mb[i] = m; sb[bi] = sb[i]; sb[i] = bs;
+      pos.make(m);
+      if (pos.illegal()) { pos.unmake(); continue; }
+      legal++;
+      const s = -this.qsearch(-beta, -alpha, ply + 1, qd + 1);
+      pos.unmake();
+      if (this.stop) return 0;
+      if (s > best) {
+        best = s;
+        if (s > alpha) { alpha = s; if (s >= beta) break; }
+      }
+    }
+    if (inCheck && legal === 0) return -MATE + ply;
+    return best;
+  }
+}
+
+// Convenience: zero weights = an engine that knows only the rules.
+const ZERO_WEIGHTS = new Array(NF).fill(0);
+
+const GENERATIONS = [{"gen":0,"tag":"G0","elo":0,"minutes":0,"curve":true,"lineage":true,"title":"Newborn · Gen 0","short":"Gen 0","blurb":"Knows the rules and nothing else. It only spots checkmates.","nodes":3000,"weights":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"gen":1,"tag":"G1","elo":480,"minutes":3,"curve":true,"lineage":true,"title":"Toddler · Gen 1","short":"Gen 1","blurb":"After 3 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[3.915,4.547,-1.643,0.757,104.321,1.801,0.238,2.815,1.031,0.934,15.231,-0.974,0.136,-4.775,-5.934,-8.706,-5.218,-4.847,2.899,19.535,-2.904,-0.349,-0.279,0.524,0.062,0.182,3.866,2.276,12.223,1.925,7.615,-1.498]},{"gen":2,"tag":"G2","elo":684,"minutes":5.06,"curve":true,"lineage":true,"title":"Schoolkid · Gen 2","short":"Gen 2","blurb":"After 5 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[11.667,17.233,7.475,14.852,105.257,1.851,-0.235,4.783,0.951,4.881,5.78,18.339,6.332,-10.348,-4.802,-11.632,-11.403,-6.671,-2.345,14.749,-1.845,3.196,0.579,0.969,0.283,1.52,5.324,0.322,11.16,-0.951,5.609,0.867]},{"gen":3,"tag":"G3","elo":821,"minutes":7.32,"curve":true,"lineage":true,"title":"Schoolkid · Gen 3","short":"Gen 3","blurb":"After 7 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[15.799,24.661,16.763,24.5,105.269,2.346,-1.049,4.63,-0.526,6.393,3.525,25.275,9.586,-11.488,1.021,-4.379,-8.854,-7.154,-2.623,17.882,-2.96,7.536,1.126,0.817,0.615,2.545,7.093,0.111,15.805,-5.133,3.88,1.219]},{"gen":4,"tag":"G4","elo":1012,"minutes":9.51,"curve":true,"lineage":true,"title":"Club player · Gen 4","short":"Gen 4","blurb":"After 10 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[28.585,79.092,63.54,69.529,152.524,5.952,-1.395,3.107,-7.073,14.568,-1.469,18.452,9.337,-6.904,22.053,20.689,-5.448,-9.726,4.771,-6.19,22.356,18.802,2.899,0.441,1.743,4.505,10.426,-1.911,30.3,-12.998,5.606,1.681]},{"gen":5,"tag":"G5","elo":1173,"minutes":11.79,"curve":true,"lineage":true,"title":"Club player · Gen 5","short":"Gen 5","blurb":"After 12 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[28.579,90.887,80.575,79.648,207.898,7.559,1.228,4.117,-4.636,12.741,3.85,12.808,10.422,10.034,20.358,21.948,-3.816,-11.131,17.078,18.702,19.923,16.434,2.621,0.056,1.881,4.939,12.9,1.101,48.665,-12.061,9.06,1.934]},{"gen":6,"tag":"G6","elo":1228,"minutes":13.86,"curve":true,"lineage":true,"title":"Club player · Gen 6","short":"Gen 6","blurb":"After 14 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[32.235,93.433,92.553,96.817,203.964,6.786,4.214,5.092,-1.074,11.305,-2.306,19.848,9.863,14.584,15.985,17.174,-3.195,-9.614,16.021,11.654,20.628,19.888,2.657,0.179,1.668,4.429,10.064,0.404,60.717,-12.61,8.879,2.863]},{"gen":7,"tag":"G7","elo":1224,"minutes":15.81,"curve":true,"lineage":false,"title":"Club player · Gen 7","short":"Gen 7","blurb":"After 16 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[36.043,93.536,96.737,94.659,196.385,6.898,3.689,5.477,0.581,8.389,-4.901,20.349,7.378,14.678,21.281,21.139,0.438,-10.705,8.25,15.976,15.027,21.081,2.927,0.099,1.621,4.75,9.254,-0.313,78.679,-11.698,8.263,3.262]},{"gen":8,"tag":"G8","elo":1199,"minutes":17.79,"curve":true,"lineage":false,"title":"Club player · Gen 8","short":"Gen 8","blurb":"After 18 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[44.495,87.739,91.296,96.101,176.926,6.872,0.973,3.913,-3.671,7.652,5.838,14.387,10.675,15.365,31.144,24.249,-0.35,-7.966,1.782,2.458,11.341,21.68,3.347,0.773,2.032,4.562,6.443,0.19,65.613,-19.869,1.146,3.007]},{"gen":9,"tag":"G9","elo":1160,"minutes":19.72,"curve":true,"lineage":false,"title":"Club player · Gen 9","short":"Gen 9","blurb":"After 20 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[45.174,84.265,89.934,82.895,178.412,9.71,0.026,5.362,-0.962,7.425,3.045,10.992,8.216,14.697,40.9,27.841,-4.93,-11.967,1.046,2.523,8.24,19.485,3.355,0.649,2.007,4.86,7.346,1.218,52.416,-22.051,0.123,3.345]},{"gen":10,"tag":"G10","elo":1168,"minutes":21.59,"curve":true,"lineage":false,"title":"Club player · Gen 10","short":"Gen 10","blurb":"After 22 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[42.539,83.312,91.717,79.512,174.157,9.652,0.685,4.594,-4.075,10.218,1.152,10.404,6.989,12.533,47.283,34.366,-11.115,-5.071,2.07,0.128,16.809,20.102,2.998,0.776,1.233,4.466,7.015,0.042,46.583,-33.031,-0.009,2.604]},{"gen":11,"tag":"G11","elo":1157,"minutes":23.44,"curve":true,"lineage":false,"title":"Club player · Gen 11","short":"Gen 11","blurb":"After 23 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[37.292,82.838,89.398,77.973,165.714,8.393,0.914,7.206,-4.142,11.923,4.315,13.051,-0.598,12.308,48.86,26.851,-12.228,1.228,10.255,18.266,20.198,22.185,3.206,0.844,1.099,4.377,9.879,0.608,47.969,-26.978,3.471,3.006]},{"gen":12,"tag":"G12","elo":1119,"minutes":25.21,"curve":true,"lineage":false,"title":"Club player · Gen 12","short":"Gen 12","blurb":"After 25 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[40.883,85.334,84.349,73.192,153.187,6.359,1.92,7.498,-2.549,12.909,3.622,13.314,5.321,9.927,45.18,30.471,-18.167,3.403,1.464,17.921,27.928,20.825,2.376,1.052,0.218,3.557,7.549,-0.356,53.432,-26.36,5.399,2.407]},{"gen":13,"tag":"G13","elo":1396,"minutes":29.91,"curve":true,"lineage":true,"title":"Tournament player · Gen 13","short":"Gen 13","blurb":"After 30 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[45.609,103.765,95.963,108.857,214.495,7.59,2.776,6.347,-4.225,12.112,23.922,8.639,15.919,6.914,25.623,45.18,9.312,-1,1.557,21.572,12.025,22.368,4.038,0.485,3.395,4.244,11.425,4.731,69.442,10.299,-10.089,6.224,-3.395,36.703,-30.037,36.023]},{"gen":14,"tag":"G14","elo":1490,"minutes":34.66,"curve":true,"lineage":true,"title":"Tournament player · Gen 14","short":"Gen 14","blurb":"After 35 minutes of self-play training. Looks at 3,000 positions per move.","nodes":3000,"weights":[43.468,101.882,97.915,106.103,258.582,8.795,3.107,5.336,-2.244,11.304,25.012,1.42,15.497,4.514,23.314,51.12,6.913,-3.134,1.387,23.016,15.901,21.267,4.501,1.124,2.514,4.079,13.325,3.208,83.552,-4.796,-7.724,7.14,-2,39.15,-31.03,50.67]},{"gen":14,"tag":"30K","key":"top30k","elo":2100,"minutes":34.66,"curve":false,"title":"Master · Gen 14, deeper","short":"Gen 14","blurb":"Generation 14, thinking about 30,000 positions per move.","nodes":30000,"weights":[43.468,101.882,97.915,106.103,258.582,8.795,3.107,5.336,-2.244,11.304,25.012,1.42,15.497,4.514,23.314,51.12,6.913,-3.134,1.387,23.016,15.901,21.267,4.501,1.124,2.514,4.079,13.325,3.208,83.552,-4.796,-7.724,7.14,-2,39.15,-31.03,50.67]},{"gen":14,"tag":"300K","key":"top300k","elo":2573,"minutes":34.66,"curve":false,"title":"Grandmaster · Gen 14, deeper","short":"Gen 14","blurb":"Generation 14, thinking about 300,000 positions per move.","nodes":300000,"weights":[43.468,101.882,97.915,106.103,258.582,8.795,3.107,5.336,-2.244,11.304,25.012,1.42,15.497,4.514,23.314,51.12,6.913,-3.134,1.387,23.016,15.901,21.267,4.501,1.124,2.514,4.079,13.325,3.208,83.552,-4.796,-7.724,7.14,-2,39.15,-31.03,50.67]},{"gen":14,"tag":"MAX","key":"top1m","elo":2915,"minutes":34.66,"curve":false,"title":"Grandmaster · full strength","short":"STRATA","blurb":"Generation 14, thinking about 1,000,000 positions per move. Its strongest setting.","nodes":1000000,"weights":[43.468,101.882,97.915,106.103,258.582,8.795,3.107,5.336,-2.244,11.304,25.012,1.42,15.497,4.514,23.314,51.12,6.913,-3.134,1.387,23.016,15.901,21.267,4.501,1.124,2.514,4.079,13.325,3.208,83.552,-4.796,-7.724,7.14,-2,39.15,-31.03,50.67]}];
+// STRATA web app: 3D board (Three.js), flat level boards, AI opponents.
+// Bundled by build.mjs together with engine.js; THREE and GENERATIONS are in scope.
+
+const $ = (s) => document.querySelector(s);
+const GLYPH = { 1: '♟', 2: '♞', 3: '♝', 4: '♜', 5: '♛', 6: '♚' };
+const PIECE_NAMES = { 1: 'Pawn', 2: 'Knight', 3: 'Bishop', 4: 'Rook', 5: 'Queen', 6: 'King' };
+
+// ---------------------------------------------------------------- state
+const state = {
+  pos: Position.initial(),
+  moves: [],          // move ints played
+  names: [],          // notation strings
+  mode: 'ai',         // 'ai' | 'human'
+  humanSide: 0,
+  levelIdx: GENERATIONS.length - 1,
+  selected: -1,
+  targets: [],
+  thinking: false,
+  over: null,
+  lastMove: 0,
+  hint: 0,
+  focus: -1,          // -1 all levels, else 0..2
+  evalWhite: 0,
+};
+
+// ---------------------------------------------------------------- AI worker
+const workerSrc = document.getElementById('worker-src').textContent;
+let worker = null, searchId = 0;
+function makeWorker() {
+  if (worker) worker.terminate();
+  worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
+  worker.onmessage = onWorkerMsg;
+}
+makeWorker();
+
+function onWorkerMsg(e) {
+  const d = e.data;
+  if (d.id !== searchId) return;
+  if (d.type === 'info') {
+    const sc = state.pos.side === 0 ? d.score : -d.score;
+    showThinking(d.depth, d.nodes, sc);
+  } else if (d.type === 'done') {
+    if (d.purpose === 'hint') {
+      state.hint = d.move; state.thinking = false; renderAll();
+      setStatus('Hint: ' + state.pos.moveName(d.move));
+      return;
+    }
+    state.thinking = false;
+    const sc = state.pos.side === 0 ? d.score : -d.score;
+    if (Math.abs(sc) < MATE - 200) state.evalWhite = sc; else state.evalWhite = sc > 0 ? 9999 : -9999;
+    playMove(d.move, true);
+  }
+}
+
+function requestAI(purpose = 'move') {
+  const lvl = GENERATIONS[state.levelIdx];
+  const opts = purpose === 'hint'
+    ? { timeMs: 1200 }
+    : (lvl.timeMs ? { timeMs: lvl.timeMs } : { maxNodes: lvl.nodes });
+  const w = purpose === 'hint' ? GENERATIONS[GENERATIONS.length - 1].weights : lvl.weights;
+  state.thinking = true;
+  searchId++;
+  worker.postMessage({ id: searchId, purpose, moves: state.moves, weights: w, opts });
+  renderPanel();
+}
+
+// ---------------------------------------------------------------- game flow
+function humanToMove() {
+  if (state.over) return false;
+  if (state.mode === 'human') return true;
+  if (state.mode === 'watch') return false;
+  return state.pos.side === state.humanSide;
+}
+
+function playMove(m, animate) {
+  const name = state.pos.moveName(m);
+  const from = mFrom(m), to = mTo(m);
+  const captured = state.pos.board[to] !== EMPTY;
+  state.pos.make(m);
+  state.moves.push(m); state.names.push(name);
+  state.lastMove = m; state.selected = -1; state.targets = []; state.hint = 0;
+  state.over = state.pos.status();
+  sound(captured);
+  if (animate) animateMove(from, to, () => { renderAll(); afterMove(); });
+  else { renderAll(); afterMove(); }
+  save();
+}
+
+function afterMove() {
+  if (state.over) { showResult(); return; }
+  if (state.mode === 'watch') { setTimeout(() => { if (state.mode === 'watch' && !state.thinking && !state.over) requestAI(); }, 500); return; }
+  if (state.mode === 'ai' && state.pos.side !== state.humanSide) requestAI();
+  else setStatus(state.pos.inCheck() ? 'Check! Your move.' : (state.mode === 'human' ? (state.pos.side ? 'Black' : 'White') + ' to move.' : 'Your move.'));
+}
+
+function newGame(side) {
+  makeWorker();
+  state.pos = Position.initial(); state.moves = []; state.names = [];
+  state.selected = -1; state.targets = []; state.over = null; state.lastMove = 0; state.hint = 0;
+  state.thinking = false; state.evalWhite = 0;
+  if (side !== undefined) state.humanSide = side;
+  $('#result').hidden = true;
+  orientCamera();
+  renderAll();
+  save();
+  afterMove();
+}
+
+function undo() {
+  if (!state.moves.length) return;
+  makeWorker(); state.thinking = false;
+  if (state.mode === 'watch') state.mode = 'human';
+  const back = state.mode === 'ai' ? (state.pos.side === state.humanSide ? 2 : 1) : 1;
+  const moves = state.moves.slice(0, Math.max(0, state.moves.length - back));
+  replay(moves);
+  $('#result').hidden = true;
+  renderAll(); save(); afterMove();
+}
+
+function replay(moves) {
+  state.pos = Position.initial(); state.moves = []; state.names = [];
+  for (const m of moves) { state.names.push(state.pos.moveName(m)); state.pos.make(m); state.moves.push(m); }
+  state.lastMove = moves.length ? moves[moves.length - 1] : 0;
+  state.selected = -1; state.targets = []; state.hint = 0;
+  state.over = state.pos.status();
+}
+
+function onSquare(s) {
+  if (!humanToMove() || state.thinking || animating) return;
+  const p = state.pos.board[s];
+  if (state.selected >= 0) {
+    const cands = state.targets.filter((m) => mTo(m) === s);
+    if (cands.length) {
+      if (cands.length > 1) { askPromotion(cands); return; }
+      playMove(cands[0], true); return;
+    }
+  }
+  if (p !== EMPTY && ((p >> 3) & 1) === state.pos.side) {
+    if (state.selected === s) { state.selected = -1; state.targets = []; }
+    else { state.selected = s; state.targets = state.pos.legalMoves().filter((m) => mFrom(m) === s); }
+  } else { state.selected = -1; state.targets = []; }
+  renderAll();
+}
+
+function askPromotion(cands) {
+  const box = $('#promo'); box.innerHTML = '';
+  for (const t of [QUEEN, ROOK, BISHOP, KNIGHT]) {
+    const m = cands.find((c) => mPromo(c) === t);
+    const b = document.createElement('button');
+    b.className = 'promo-btn ' + (state.pos.side ? 'blk' : 'wht');
+    b.textContent = GLYPH[t]; b.title = PIECE_NAMES[t];
+    b.onclick = () => { box.hidden = true; playMove(m, true); };
+    box.appendChild(b);
+  }
+  box.hidden = false;
+}
+
+// ---------------------------------------------------------------- persistence
+function save() {
+  try { localStorage.setItem('strata-game', JSON.stringify({ moves: state.moves, mode: state.mode, humanSide: state.humanSide, levelIdx: state.levelIdx })); } catch (e) {}
+}
+function load(snap) {
+  let d = snap;
+  if (!d) { try { d = JSON.parse(localStorage.getItem('strata-game') || 'null'); } catch (e) { d = null; } }
+  if (!d) return;
+  state.mode = d.mode || 'ai'; state.humanSide = d.humanSide || 0;
+  if (d.levelIdx >= 0 && d.levelIdx < GENERATIONS.length) state.levelIdx = d.levelIdx;
+  try { replay(d.moves || []); } catch (e) { replay([]); }
+}
+
+// ---------------------------------------------------------------- sound
+let actx = null;
+function sound(capture) {
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(capture ? 180 : 320, t);
+    o.frequency.exponentialRampToValueAtTime(capture ? 90 : 160, t + 0.09);
+    g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.13);
+  } catch (e) {}
+}
+
+// ================================================================= 3D SCENE
+const GAP = 3.0;
+const LEVEL_COLORS = [
+  { light: 0x5b7486, dark: 0x34495a, edge: 0x7fa2b8 },  // Low: basalt
+  { light: 0xd2a868, dark: 0x9a7140, edge: 0xf0c789 },  // Mid: sandstone
+  { light: 0xdfe4dd, dark: 0xa3aea7, edge: 0xffffff },  // High: limestone
+];
+const view = $('#view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+const target = new THREE.Vector3(0, GAP, 0);
+const orbit = { az: 0, pol: 1.12, dist: 15 };
+
+scene.add(new THREE.HemisphereLight(0xdbe6ff, 0x2a2016, 1.1));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
+sun.position.set(5, 16, 7); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 });
+scene.add(sun);
+const rim = new THREE.DirectionalLight(0x88aaff, 0.6); rim.position.set(-6, 4, -8); scene.add(rim);
+
+const world = (s) => new THREE.Vector3(SX[s] - 2.5, SZ[s] * GAP, 2.5 - SY[s]);
+const squareMeshes = new Map();
+const levelGroups = [];
+const pickables = [];
+
+for (let z = 0; z < 3; z++) {
+  const g = new THREE.Group(); levelGroups.push(g); scene.add(g);
+  const c = LEVEL_COLORS[z];
+  for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) {
+    const s = sq(x, y, z);
+    const light = (x + y + z) % 2 === 1;
+    const mat = new THREE.MeshStandardMaterial({ color: light ? c.light : c.dark, roughness: 0.55, metalness: 0.05, transparent: true, opacity: 0.8 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.07, 0.98), mat);
+    m.position.copy(world(s)).add(new THREE.Vector3(0, -0.035, 0));
+    m.receiveShadow = true;
+    m.userData = { sq: s, base: mat.color.clone(), baseOpacity: 0.9 };
+    g.add(m); squareMeshes.set(s, m); pickables.push(m);
+  }
+  const frame = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(6.12, 0.1, 6.12)),
+    new THREE.LineBasicMaterial({ color: c.edge, transparent: true, opacity: 0.55 }));
+  frame.position.set(0, z * GAP - 0.035, 0); g.add(frame);
+  // level label
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#' + c.edge.toString(16).padStart(6, '0');
+  cx.font = '700 92px Syne, Arial, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.fillText(LEVEL_NAMES[z], 64, 70);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.85 }));
+  spr.scale.set(0.7, 0.7, 1); spr.position.set(-3.75, z * GAP + 0.1, 3.1); g.add(spr);
+}
+// corner pillars
+for (const [px, pz] of [[-3.06, -3.06], [3.06, -3.06], [-3.06, 3.06], [3.06, 3.06]]) {
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, GAP * 2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x8b98a5, metalness: 0.6, roughness: 0.3 }));
+  p.position.set(px, GAP, pz); scene.add(p);
+}
+// file / rank coordinates on the low level
+function coordSprite(text, x, y, z) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d'); c.fillStyle = '#9aa7b2'; c.font = '600 40px "JetBrains Mono", monospace';
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, 32, 34);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.8 }));
+  s.scale.set(0.38, 0.38, 1); s.position.set(x, y, z); scene.add(s);
+}
+for (let i = 0; i < 6; i++) { coordSprite('abcdef'[i], i - 2.5, -0.05, 3.45); coordSprite(String(i + 1), 3.45, -0.05, 2.5 - i); }
+
+// ---- piece geometry
+const V2 = (r, y) => new THREE.Vector2(r, y);
+const BASE = [V2(0, 0), V2(0.33, 0), V2(0.33, 0.06), V2(0.27, 0.1)];
+const lathe = (pts) => new THREE.LatheGeometry(BASE.concat(pts.map(([r, y]) => V2(r, y))), 28);
+const GEO = {};
+function buildGeos() {
+  GEO[PAWN] = [[lathe([[0.14, 0.28], [0.19, 0.31], [0.12, 0.34], [0, 0.34]])], [new THREE.SphereGeometry(0.15, 20, 14), 0, 0.46, 0]];
+  GEO[ROOK] = [[lathe([[0.2, 0.18], [0.2, 0.5], [0.27, 0.53], [0.27, 0.66], [0, 0.66]])]];
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2;
+    GEO[ROOK].push([new THREE.BoxGeometry(0.12, 0.1, 0.12), Math.cos(a) * 0.19, 0.7, Math.sin(a) * 0.19]);
+  }
+  GEO[BISHOP] = [[lathe([[0.14, 0.34], [0.2, 0.37], [0.13, 0.41], [0.17, 0.55], [0.11, 0.69], [0, 0.73]])], [new THREE.SphereGeometry(0.055, 12, 10), 0, 0.77, 0]];
+  GEO[QUEEN] = [[lathe([[0.15, 0.36], [0.23, 0.4], [0.15, 0.45], [0.19, 0.7], [0.25, 0.75], [0.12, 0.78], [0, 0.8]])], [new THREE.SphereGeometry(0.08, 14, 10), 0, 0.85, 0]];
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    GEO[QUEEN].push([new THREE.SphereGeometry(0.035, 8, 6), Math.cos(a) * 0.22, 0.78, Math.sin(a) * 0.22]);
+  }
+  GEO[KING] = [[lathe([[0.16, 0.38], [0.24, 0.42], [0.16, 0.47], [0.2, 0.74], [0.24, 0.79], [0, 0.82]])],
+    [new THREE.BoxGeometry(0.07, 0.26, 0.07), 0, 0.95, 0], [new THREE.BoxGeometry(0.2, 0.07, 0.07), 0, 0.97, 0]];
+  GEO[KNIGHT] = [[lathe([[0.2, 0.16], [0.2, 0.22], [0, 0.22]])], ['knight']];
+}
+buildGeos();
+const knightHead = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.16, 0); shape.lineTo(0.17, 0); shape.lineTo(0.12, 0.3); shape.lineTo(0.3, 0.38);
+  shape.lineTo(0.28, 0.5); shape.lineTo(0.05, 0.62); shape.lineTo(-0.04, 0.68); shape.lineTo(-0.1, 0.56);
+  shape.quadraticCurveTo(-0.22, 0.3, -0.16, 0);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 3 });
+  g.translate(0, 0, -0.08); return g;
+})();
+
+const MAT = [
+  new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.32, metalness: 0.02 }),
+  new THREE.MeshStandardMaterial({ color: 0x1d2228, roughness: 0.22, metalness: 0.35 }),
+];
+function makePiece(pc) {
+  const t = pc & 7, col = (pc >> 3) & 1;
+  const grp = new THREE.Group();
+  const mat = MAT[col].clone(); mat.transparent = true;
+  for (const part of GEO[t]) {
+    let mesh;
+    if (part[0] === 'knight') {
+      mesh = new THREE.Mesh(knightHead, mat); mesh.position.set(0, 0.2, 0);
+      mesh.rotation.y = col === 0 ? Math.PI / 2 - 0.7 : -Math.PI / 2 - 0.7;
+    } else {
+      mesh = new THREE.Mesh(part[0], mat);
+      if (part.length > 1) mesh.position.set(part[1], part[2], part[3]);
+    }
+    mesh.castShadow = true;
+    grp.add(mesh);
+  }
+  grp.userData.mat = mat;
+  return grp;
+}
+
+const pieceGroup = new THREE.Group(); scene.add(pieceGroup);
+const pieceMeshes = new Map();
+const markGroup = new THREE.Group(); scene.add(markGroup);
+const dotGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.03, 20);
+const ringGeo = new THREE.TorusGeometry(0.4, 0.045, 8, 32); ringGeo.rotateX(Math.PI / 2);
+const MARK = {
+  move: new THREE.MeshBasicMaterial({ color: 0x8fe0b8, transparent: true, opacity: 0.9 }),
+  cap: new THREE.MeshBasicMaterial({ color: 0xff7a5c, transparent: true, opacity: 0.95 }),
+  sel: new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95 }),
+  check: new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.95 }),
+  hint: new THREE.MeshBasicMaterial({ color: 0x7ab8ff, transparent: true, opacity: 0.95 }),
+};
+
+function rebuildPieces() {
+  pieceGroup.clear(); pieceMeshes.clear();
+  for (const s of SQUARES) {
+    const pc = state.pos.board[s];
+    if (pc === EMPTY) continue;
+    const g = makePiece(pc);
+    g.position.copy(world(s));
+    g.userData.sq = s;
+    pieceGroup.add(g); pieceMeshes.set(s, g);
+  }
+}
+
+function addMark(s, kind, ring) {
+  const m = new THREE.Mesh(ring ? ringGeo : dotGeo, MARK[kind]);
+  m.position.copy(world(s)).add(new THREE.Vector3(0, 0.03, 0));
+  markGroup.add(m);
+}
+
+function render3D() {
+  rebuildPieces();
+  markGroup.clear();
+  const last = state.lastMove;
+  for (const [s, m] of squareMeshes) {
+    m.material.color.copy(m.userData.base);
+    if (last && (s === mFrom(last) || s === mTo(last))) m.material.color.lerp(new THREE.Color(0xffc861), 0.55);
+  }
+  if (state.selected >= 0) addMark(state.selected, 'sel', true);
+  for (const m of state.targets) {
+    const t = mTo(m);
+    addMark(t, state.pos.board[t] !== EMPTY ? 'cap' : 'move', state.pos.board[t] !== EMPTY);
+  }
+  if (state.hint) { addMark(mFrom(state.hint), 'hint', true); addMark(mTo(state.hint), 'hint', true); }
+  if (state.pos.inCheck()) addMark(state.pos.king[state.pos.side], 'check', true);
+  applyFocus();
+}
+
+function applyFocus() {
+  for (const [s, m] of squareMeshes) {
+    const on = state.focus < 0 || SZ[s] === state.focus;
+    m.material.opacity = on ? 0.8 : 0.12;
+  }
+  levelGroups.forEach((g, z) => g.children.forEach((c) => {
+    if (c.isLineSegments) c.material.opacity = (state.focus < 0 || state.focus === z) ? 0.55 : 0.12;
+  }));
+  for (const [s, g] of pieceMeshes) {
+    const on = state.focus < 0 || SZ[s] === state.focus;
+    g.userData.mat.opacity = on ? 1 : 0.14;
+    g.userData.mat.depthWrite = on;
+  }
+  for (const m of markGroup.children) {
+    const z = Math.round(m.position.y / GAP);
+    m.visible = state.focus < 0 || z === state.focus;
+  }
+}
+
+// ---- move animation
+let animating = false;
+function animateMove(from, to, done) {
+  const g = pieceMeshes.get(from);
+  if (!g || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+  animating = true;
+  const a = world(from), b = world(to), t0 = performance.now(), dur = 380;
+  const lift = 0.5 + Math.abs(a.y - b.y) * 0.25;
+  const victim = pieceMeshes.get(to);
+  (function step(now) {
+    const t = Math.min(1, (now - t0) / dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    g.position.lerpVectors(a, b, e); g.position.y += Math.sin(Math.PI * e) * lift;
+    if (victim) victim.scale.setScalar(1 - e * 0.9);
+    if (t < 1) requestAnimationFrame(step); else { animating = false; done(); }
+  })(t0);
+}
+
+// ---- camera + input
+function orientCamera() { orbit.az = state.mode === 'ai' && state.humanSide === 1 ? Math.PI : 0; }
+function updateCamera() {
+  const { az, pol, dist } = orbit;
+  camera.position.set(target.x + dist * Math.sin(pol) * Math.sin(az), target.y + dist * Math.cos(pol), target.z + dist * Math.sin(pol) * Math.cos(az));
+  camera.lookAt(target);
+}
+function resize() {
+  const r = view.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / Math.max(1, r.height);
+  // keep the whole board (about 8.4 units wide) in frame on narrow screens
+  orbit.dist = Math.max(15, 4.2 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+
+const pointers = new Map();
+let dragStart = null, pinch0 = 0, dist0 = 0;
+const canvas = renderer.domElement;
+canvas.style.touchAction = 'none';
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) dragStart = { x: e.clientX, y: e.clientY, az: orbit.az, pol: orbit.pol, moved: false };
+  if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch0 = Math.hypot(p.x - q.x, p.y - q.y); dist0 = orbit.dist; dragStart = null; }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) { hover(e); return; }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const [p, q] = [...pointers.values()];
+    orbit.dist = Math.min(36, Math.max(7, dist0 * pinch0 / Math.max(1, Math.hypot(p.x - q.x, p.y - q.y))));
+  } else if (dragStart) {
+    const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y;
+    if (Math.hypot(dx, dy) > 5) dragStart.moved = true;
+    if (dragStart.moved) {
+      orbit.az = dragStart.az - dx * 0.008;
+      orbit.pol = Math.min(1.45, Math.max(0.18, dragStart.pol - dy * 0.006));
+    }
+  }
+});
+const endPointer = (e) => {
+  if (pointers.size === 1 && dragStart && !dragStart.moved) pick(e);
+  pointers.delete(e.pointerId);
+  if (!pointers.size) dragStart = null;
+};
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); dragStart = null; });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); orbit.dist = Math.min(36, Math.max(7, orbit.dist * (1 + Math.sign(e.deltaY) * 0.08))); }, { passive: false });
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function castAt(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const objs = pickables.concat(pieceGroup.children);
+  const hits = ray.intersectObjects(objs, true);
+  for (const h of hits) {
+    let o = h.object;
+    while (o && o.userData.sq === undefined) o = o.parent;
+    if (!o) continue;
+    const s = o.userData.sq;
+    if (state.focus >= 0 && SZ[s] !== state.focus) continue;
+    return s;
+  }
+  return -1;
+}
+function pick(e) { const s = castAt(e); if (s >= 0) onSquare(s); }
+let hoverSq = -1;
+function hover(e) {
+  if (e.pointerType !== 'mouse') return;
+  const s = castAt(e);
+  if (s === hoverSq) return;
+  hoverSq = s;
+  canvas.style.cursor = s >= 0 ? 'pointer' : 'grab';
+  $('#hover').textContent = s >= 0 ? describeSq(s) : '';
+}
+function describeSq(s) {
+  const p = state.pos.board[s];
+  const lvl = ['Low', 'Mid', 'High'][SZ[s]];
+  return sqName(s) + ' · ' + lvl + (p ? ' · ' + (p & 8 ? 'Black ' : 'White ') + PIECE_NAMES[p & 7] : '');
+}
+
+function loop() {
+  updateCamera();
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+// ================================================================= PANEL
+function buildFlatBoards() {
+  const wrap = $('#flat'); wrap.innerHTML = '';
+  for (let z = 2; z >= 0; z--) {
+    const lv = document.createElement('div'); lv.className = 'flat-level lv' + z;
+    lv.innerHTML = `<button class="flat-label" data-z="${z}" title="Focus this level in 3D">${['Low', 'Mid', 'High'][z]}</button>`;
+    const grid = document.createElement('div'); grid.className = 'flat-grid';
+    for (let r = 0; r < 6; r++) for (let x = 0; x < 6; x++) {
+      const cell = document.createElement('button');
+      cell.className = 'cell'; cell.dataset.r = r; cell.dataset.x = x; cell.dataset.z = z;
+      cell.onclick = () => onSquare(Number(cell.dataset.sq));
+      grid.appendChild(cell);
+    }
+    lv.appendChild(grid); wrap.appendChild(lv);
+  }
+  wrap.querySelectorAll('.flat-label').forEach((b) => b.onclick = () => setFocus(state.focus === +b.dataset.z ? -1 : +b.dataset.z));
+}
+function renderFlat() {
+  const flip = state.mode === 'ai' && state.humanSide === 1;
+  const tset = new Map(state.targets.map((m) => [mTo(m), m]));
+  const last = state.lastMove, chk = state.pos.inCheck() ? state.pos.king[state.pos.side] : -1;
+  document.querySelectorAll('#flat .cell').forEach((c) => {
+    const r = +c.dataset.r, x0 = +c.dataset.x, z = +c.dataset.z;
+    const y = flip ? r : 5 - r, x = flip ? 5 - x0 : x0;
+    const s = sq(x, y, z); c.dataset.sq = s;
+    const p = state.pos.board[s];
+    c.textContent = p ? GLYPH[p & 7] : '';
+    c.className = 'cell ' + ((x + y + z) % 2 ? 'l' : 'd') + (p ? (p & 8 ? ' blk' : ' wht') : '');
+    if (last && (s === mFrom(last) || s === mTo(last))) c.classList.add('last');
+    if (s === state.selected) c.classList.add('sel');
+    if (tset.has(s)) c.classList.add(p ? 'cap' : 'tgt');
+    if (s === chk) c.classList.add('chk');
+    if (state.hint && (s === mFrom(state.hint) || s === mTo(state.hint))) c.classList.add('hint');
+    c.setAttribute('aria-label', describeSq(s));
+  });
+  document.querySelectorAll('#flat .flat-level').forEach((lv) => lv.classList.toggle('dim', state.focus >= 0 && !lv.classList.contains('lv' + state.focus)));
+}
+
+function renderMoves() {
+  const ol = $('#moves'); ol.innerHTML = '';
+  for (let i = 0; i < state.names.length; i += 2) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="n">${i / 2 + 1}.</span><span>${state.names[i]}</span><span>${state.names[i + 1] || ''}</span>`;
+    ol.appendChild(li);
+  }
+  ol.scrollTop = ol.scrollHeight;
+}
+
+function renderPanel() {
+  const lvl = GENERATIONS[state.levelIdx];
+  $('#opp-name').textContent = lvl.title;
+  $('#opp-elo').textContent = lvl.elo.toLocaleString('en-US');
+  $('#opp-desc').textContent = lvl.blurb;
+  document.querySelectorAll('.lvl').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.i === state.levelIdx)));
+  $('#mode-ai').setAttribute('aria-pressed', String(state.mode === 'ai'));
+  $('#mode-human').setAttribute('aria-pressed', String(state.mode === 'human'));
+  $('#mode-watch').setAttribute('aria-pressed', String(state.mode === 'watch'));
+  $('#opp-box').classList.toggle('off', state.mode === 'human');
+  const ev = Math.max(-1, Math.min(1, state.evalWhite / 800));
+  $('#evalfill').style.height = (50 + ev * 50) + '%';
+  $('#evaltxt').textContent = Math.abs(state.evalWhite) >= 9999 ? 'mate' : (state.evalWhite / 100 >= 0 ? '+' : '') + (state.evalWhite / 100).toFixed(1);
+  $('#thinking').hidden = !state.thinking;
+  $('#hint').disabled = !humanToMove() || state.thinking;
+  $('#undo').disabled = !state.moves.length;
+  document.querySelectorAll('.focus-btn').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.f === state.focus)));
+}
+
+function renderAll() { render3D(); renderFlat(); renderMoves(); renderPanel(); }
+
+function setStatus(t) { $('#status').textContent = t; }
+function showThinking(depth, nodes, sc) {
+  const lvl = GENERATIONS[state.levelIdx];
+  setStatus(`${lvl.short} is thinking · depth ${depth} · ${(nodes / 1000).toFixed(0)}k positions`);
+}
+function showResult() {
+  const o = state.over;
+  let head;
+  if (o.result === '1/2-1/2') head = 'Draw';
+  else {
+    const winner = o.result === '1-0' ? 0 : 1;
+    head = state.mode === 'ai' ? (winner === state.humanSide ? 'You won' : GENERATIONS[state.levelIdx].short + ' wins') : (winner ? 'Black wins' : 'White wins');
+  }
+  $('#result-head').textContent = head;
+  $('#result-sub').textContent = `${o.reason} after ${Math.ceil(state.moves.length / 2)} moves`;
+  $('#result').hidden = false;
+  setStatus(head + ' by ' + o.reason + '.');
+}
+function setFocus(f) { state.focus = f; applyFocus(); renderFlat(); renderPanel(); }
+
+function buildLevelPicker() {
+  const box = $('#levels'); box.innerHTML = '';
+  GENERATIONS.forEach((g, i) => {
+    if (g.curve && !g.lineage) return;
+    const b = document.createElement('button');
+    b.className = 'lvl'; b.dataset.i = i; b.title = `${g.title} · Elo ${g.elo}`;
+    b.innerHTML = `<span class="lvl-g">${g.tag}</span><span class="lvl-e">${g.elo}</span>`;
+    b.onclick = () => { state.levelIdx = i; save(); renderPanel(); };
+    box.appendChild(b);
+  });
+}
+
+function drawCurve() {
+  const all = GENERATIONS.filter((g) => g.curve), pts = all.filter((g) => g.lineage);
+  const W = 520, H = 230, L = 46, R = 14, T = 14, B = 34;
+  const top = GENERATIONS.find((g) => g.tag === 'MAX');
+  const maxX = (Math.max(...all.map((p) => p.minutes)) || 1) + (top ? 4 : 0);
+  const maxY = Math.max(500, Math.ceil(Math.max(...GENERATIONS.map((p) => p.elo)) / 500) * 500);
+  const X = (v) => L + (v / maxX) * (W - L - R), Y = (v) => T + (1 - v / maxY) * (H - T - B);
+  let g = '';
+  for (let v = 0; v <= maxY; v += 500) g += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${L - 8}" y="${Y(v) + 4}" class="ax" text-anchor="end">${v}</text>`;
+  const step = maxX > 60 ? 15 : 10;
+  for (let v = 0; v <= maxX; v += step) g += `<text x="${X(v)}" y="${H - 12}" class="ax" text-anchor="middle">${v}</text>`;
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.minutes).toFixed(1)},${Y(p.elo).toFixed(1)}`).join('');
+  const area = path + `L${X(pts[pts.length - 1].minutes)},${Y(0)}L${X(0)},${Y(0)}Z`;
+  const faded = all.filter((g) => !g.lineage).map((p) => `<circle cx="${X(p.minutes)}" cy="${Y(p.elo)}" r="3" class="dot faded"><title>${p.short}: ${p.elo} Elo (did not beat its parent)</title></circle>`).join('');
+  const topMark = top ? `<line x1="${X(pts[pts.length - 1].minutes)}" y1="${Y(pts[pts.length - 1].elo)}" x2="${X(maxX)}" y2="${Y(top.elo)}" class="line dashed"/><circle cx="${X(maxX)}" cy="${Y(top.elo)}" r="5" class="dot top"><title>Full strength: ${top.elo} Elo</title></circle>` : '';
+  const dots = faded + topMark + pts.map((p) => `<circle cx="${X(p.minutes)}" cy="${Y(p.elo)}" r="3.5" class="dot"><title>${p.title}: ${p.elo} Elo at ${p.minutes} min</title></circle>`).join('');
+  const last = top ? { minutes: maxX, elo: top.elo } : pts[pts.length - 1];
+  $('#curve').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Elo rating by minutes of self-play training">${g}
+    <path d="${area}" class="area"/><path d="${path}" class="line"/>${dots}
+    <text x="${X(last.minutes) - 6}" y="${Y(last.elo) - 10}" class="lbl" text-anchor="end">${last.elo} Elo</text>
+    <text x="${(L + W - R) / 2}" y="${H - 1}" class="ax" text-anchor="middle">minutes of self-play training</text></svg>`;
+}
+
+// ---- wire up
+$('#new-w').onclick = () => { state.mode = 'ai'; newGame(0); };
+$('#new-b').onclick = () => { state.mode = 'ai'; newGame(1); };
+$('#mode-ai').onclick = () => { state.mode = 'ai'; newGame(state.humanSide); };
+$('#mode-human').onclick = () => { state.mode = 'human'; newGame(0); };
+$('#mode-watch').onclick = () => { state.mode = 'watch'; newGame(0); };
+$('#undo').onclick = undo;
+$('#hint').onclick = () => { if (humanToMove() && !state.thinking) { setStatus('Looking for a good move…'); requestAI('hint'); } };
+$('#again').onclick = () => newGame(state.humanSide);
+$('#result-close').onclick = () => { $('#result').hidden = true; };
+document.querySelectorAll('.focus-btn').forEach((b) => b.onclick = () => setFocus(+b.dataset.f));
+document.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => { $('#' + b.dataset.open).hidden = false; });
+document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => { b.closest('.sheet').hidden = true; });
+$('#reset-cam').onclick = () => { orientCamera(); orbit.pol = 1.12; resize(); };
+addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea')) return;
+  if (e.key === 'Escape') { document.querySelectorAll('.sheet').forEach((s) => s.hidden = true); state.selected = -1; state.targets = []; renderAll(); }
+  if (['0', '1', '2', '3'].includes(e.key)) setFocus(e.key === '0' ? -1 : +e.key - 1);
+});
+
+function start(snap) {
+  buildLevelPicker(); buildFlatBoards(); drawCurve();
+  load(snap && snap.moves ? snap : null);
+  if (location.hash === '#watch') { state.mode = 'watch'; replay([]); }
+  if (location.hash === '#film') { replay([]); resize(); renderAll(); return; }
+  orientCamera(); resize(); renderAll(); loop();
+  if (state.over) showResult(); else afterMove();
+}
+// ---- film mode (used to render the promo video frame by frame: index.html#film)
+if (location.hash === '#film') {
+  document.body.classList.add('film');
+  window.__film = {
+    moves: [], caption: '',
+    setup(moves, caption, sub, per) {
+      this.moves = moves; this.per = per || 1150;
+      $('#film-cap').textContent = caption || '';
+      $('#film-sub').textContent = sub || '';
+      state.focus = -1; replay([]); render3D(); resize();
+    },
+    frame(t) {
+      const START = 1200, PER = this.per, ANIM = Math.min(420, PER * 0.5);
+      const k = Math.max(0, Math.min(this.moves.length, Math.floor((t - START) / PER) + 1));
+      const into = t - START - (k - 1) * PER;
+      const cur = k > 0 && into < ANIM ? k - 1 : k;  // moves fully shown
+      if (state.moves.length !== cur) { replay(this.moves.slice(0, cur)); render3D(); renderFilmMoves(); }
+      if (k > 0 && into < ANIM && k - 1 < this.moves.length) {
+        const m = this.moves[k - 1], g = pieceMeshes.get(mFrom(m)), v = pieceMeshes.get(mTo(m));
+        const e0 = Math.max(0, into) / ANIM, e = e0 < 0.5 ? 2 * e0 * e0 : 1 - Math.pow(-2 * e0 + 2, 2) / 2;
+        const a = world(mFrom(m)), b = world(mTo(m));
+        if (g) { g.position.lerpVectors(a, b, e); g.position.y += Math.sin(Math.PI * e) * (0.5 + Math.abs(a.y - b.y) * 0.25); }
+        if (v) v.scale.setScalar(1 - e * 0.9);
+      }
+      orbit.az = -0.55 + t * 0.000045; orbit.pol = 1.05 - 0.08 * Math.sin(t / 9000);
+      orbit.dist = 19; target.set(0, GAP * 1.12, 0);
+      updateCamera(); renderer.render(scene, camera);
+      return state.over ? state.over.result : null;
+    },
+  };
+  function renderFilmMoves() {
+    const n = state.names.length;
+    $('#film-move').textContent = n ? `${Math.ceil(n / 2)}${n % 2 ? '.' : '...'} ${state.names[n - 1]}${state.over && state.over.reason === 'checkmate' ? '  checkmate' : ''}` : '';
+  }
+}
+window.claude?.hot?.snapshot?.(() => ({ moves: state.moves, mode: state.mode, humanSide: state.humanSide, levelIdx: state.levelIdx }));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+
+</script>
+
+</body>
+</html>
